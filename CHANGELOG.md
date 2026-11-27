@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Releases are now published to the VS Code Marketplace and GitHub automatically when a version tag is
+  pushed, using Marketplace Trusted Publishing (no stored token).
+- No changes to the extension's features.
+
 ## 0.2.0
 
 First public release.

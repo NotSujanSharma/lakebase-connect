@@ -2,7 +2,7 @@
   "name": "lakebase-connect",
   "displayName": "Lakebase Connect",
   "description": "Connect to Databricks Lakebase (managed Postgres) with automatic short-lived credentials, run SQL from the editor, and let Copilot query it safely. Unofficial, not affiliated with Databricks.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "publisher": "notsujansharma",
   "license": "MIT",
