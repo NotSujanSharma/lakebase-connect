@@ -1,0 +1,40 @@
+import * as vscode from 'vscode';
+import type { AiSettings } from './ai/tools';
+import type { TlsSettings } from './tls';
+
+export const SECTION = 'lakebaseConnect';
+
+export interface Settings {
+  maxRows: number;
+  queryTimeoutSeconds: number;
+  databricksCliPath: string;
+  tls: TlsSettings;
+  mcpEnabled: boolean;
+  ai: AiSettings;
+}
+
+export function readSettings(): Settings {
+  const c = vscode.workspace.getConfiguration(SECTION);
+  return {
+    maxRows: Math.max(1, c.get<number>('maxRows', 500)),
+    queryTimeoutSeconds: Math.max(0, c.get<number>('queryTimeoutSeconds', 300)),
+    databricksCliPath: c.get<string>('databricksCliPath', 'databricks') || 'databricks',
+    tls: {
+      caFile: c.get<string>('tls.caFile', ''),
+      useSystemCertificates: c.get<boolean>('tls.useSystemCertificates', true),
+      allowInvalidCertificates: c.get<boolean>('tls.allowInvalidCertificates', false),
+    },
+    mcpEnabled: c.get<boolean>('mcp.enabled', true),
+    ai: {
+      allowWrites: c.get<boolean>('mcp.allowWrites', false),
+      allowedConnections: c.get<string[]>('mcp.allowedConnections', []),
+      maxRows: Math.max(1, c.get<number>('mcp.maxRows', 200)),
+      queryTimeoutSeconds: Math.max(1, c.get<number>('mcp.queryTimeoutSeconds', 30)),
+      maxResultChars: Math.max(2000, c.get<number>('mcp.maxResultChars', 60000)),
+    },
+  };
+}
+
+export async function setAllowedConnections(names: string[]): Promise<void> {
+  await vscode.workspace.getConfiguration(SECTION).update('mcp.allowedConnections', names, vscode.ConfigurationTarget.Global);
+}

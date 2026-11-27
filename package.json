@@ -1,0 +1,468 @@
+{
+  "name": "lakebase-connect",
+  "displayName": "Lakebase Connect",
+  "description": "Connect to Databricks Lakebase (managed Postgres) with automatic short-lived credentials, run SQL from the editor, and let Copilot query it safely. Unofficial, not affiliated with Databricks.",
+  "version": "0.2.0",
+  "private": true,
+  "publisher": "notsujansharma",
+  "license": "MIT",
+  "author": {
+    "name": "Sujan Sharma"
+  },
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NotSujanSharma/lakebase-connect.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NotSujanSharma/lakebase-connect/issues"
+  },
+  "homepage": "https://github.com/NotSujanSharma/lakebase-connect#readme",
+  "galleryBanner": {
+    "color": "#1C4078",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "databricks",
+    "lakebase",
+    "postgres",
+    "postgresql",
+    "sql",
+    "azure",
+    "mcp",
+    "copilot"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "lakebaseConnect.addConnection",
+        "title": "Add Connection",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.editConnection",
+        "title": "Edit Connection",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.deleteConnection",
+        "title": "Delete Connection",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.connect",
+        "title": "Connect",
+        "category": "Lakebase",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "lakebaseConnect.selectDatabase",
+        "title": "Select Database",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.newSqlFile",
+        "title": "New SQL File",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.runQuery",
+        "title": "Run Query",
+        "category": "Lakebase",
+        "icon": "$(play)"
+      },
+      {
+        "command": "lakebaseConnect.cancelQuery",
+        "title": "Cancel Query",
+        "category": "Lakebase",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "lakebaseConnect.disconnect",
+        "title": "Disconnect",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.showDiagnostics",
+        "title": "Show Diagnostics",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.setUpCertificate",
+        "title": "Set Up Corporate Certificate",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.copyFreshToken",
+        "title": "Copy Fresh Token",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.writePgpass",
+        "title": "Write pgpass Entry",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.copyResultCsv",
+        "title": "Copy Last Result as CSV",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.manageAiAccess",
+        "title": "Manage AI Access to Connections",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.showMcpStatus",
+        "title": "Show MCP Status",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.statusMenu",
+        "title": "Status Menu",
+        "category": "Lakebase"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "lakebaseConnect.statusMenu",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "lakebaseConnect.runQuery",
+          "when": "resourceLangId == sql && !lakebaseConnect.queryRunning",
+          "group": "navigation"
+        },
+        {
+          "command": "lakebaseConnect.cancelQuery",
+          "when": "resourceLangId == sql && lakebaseConnect.queryRunning",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "lakebaseConnect.runQuery",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && editorLangId == sql"
+      }
+    ],
+    "configuration": {
+      "title": "Lakebase Connect",
+      "properties": {
+        "lakebaseConnect.maxRows": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 1,
+          "description": "Maximum number of rows shown per result in the Lakebase output channel."
+        },
+        "lakebaseConnect.queryTimeoutSeconds": {
+          "type": "integer",
+          "default": 300,
+          "minimum": 0,
+          "description": "Postgres statement_timeout for queries you run from the editor, in seconds. 0 means no limit."
+        },
+        "lakebaseConnect.databricksCliPath": {
+          "type": "string",
+          "default": "databricks",
+          "scope": "machine",
+          "description": "Path to the Databricks CLI, used by the 'Databricks CLI profile' sign-in mode."
+        },
+        "lakebaseConnect.tls.caFile": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Your company's root certificate file (`.crt`, `.pem` or `.cer`; PEM or DER; a bundle of several is fine), for networks that inspect TLS. Trusted for every connection this extension makes: Databricks, Microsoft sign-in and Postgres. Easiest to set with **Lakebase: Set Up Corporate Certificate**. `NODE_EXTRA_CA_CERTS` is also respected."
+        },
+        "lakebaseConnect.tls.useSystemCertificates": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Also trust the certificates installed on this computer (Windows certificate store, macOS keychain, Linux system store), where IT usually installs corporate root certificates. Needs a VS Code build with Node 22.15 or later."
+        },
+        "lakebaseConnect.tls.allowInvalidCertificates": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "**Last resort only, Postgres only.** Skip certificate checks for the Postgres connection. The connection stays encrypted, but anyone who can intercept your traffic could read your token and data. Prefer **Lakebase: Set Up Corporate Certificate**. HTTPS calls to Databricks and Microsoft always check certificates."
+        },
+        "lakebaseConnect.mcp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Let GitHub Copilot (agent mode) and other MCP clients in VS Code query Lakebase through this extension."
+        },
+        "lakebaseConnect.mcp.allowWrites": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Allow AI agents to run write and DDL statements. Even when on, every write must be confirmed in a dialog that shows the full SQL."
+        },
+        "lakebaseConnect.mcp.allowedConnections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "application",
+          "markdownDescription": "Names of saved connections that AI agents may use. Empty means none. Use `*` for all. Keep production connections out of this list unless you really need them. Run **Lakebase: Manage AI Access to Connections** to edit it."
+        },
+        "lakebaseConnect.mcp.maxRows": {
+          "type": "integer",
+          "default": 200,
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Default row limit for queries run by AI agents."
+        },
+        "lakebaseConnect.mcp.queryTimeoutSeconds": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "description": "statement_timeout for queries run by AI agents, in seconds."
+        },
+        "lakebaseConnect.mcp.maxResultChars": {
+          "type": "integer",
+          "default": 60000,
+          "minimum": 2000,
+          "description": "Maximum size of one AI tool result, in characters, so large tables do not flood the AI's context."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "lakebaseConnect.mcp",
+        "label": "Lakebase"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "lakebase_list_connections",
+        "toolReferenceName": "lakebaseConnections",
+        "displayName": "Lakebase: list connections",
+        "modelDescription": "List saved Lakebase connections (names, sign-in modes, whether AI may use them, which one is active). Never returns secrets.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "lakebase_get_active_connection",
+        "toolReferenceName": "lakebaseActiveConnection",
+        "displayName": "Lakebase: active connection",
+        "modelDescription": "Get the Lakebase connection the user is currently connected to: connection name, database and the identity it is signed in as.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "lakebase_list_databases",
+        "toolReferenceName": "lakebaseDatabases",
+        "displayName": "Lakebase: list databases",
+        "modelDescription": "List the databases on a Lakebase Postgres endpoint.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            }
+          }
+        }
+      },
+      {
+        "name": "lakebase_list_schemas",
+        "toolReferenceName": "lakebaseSchemas",
+        "displayName": "Lakebase: list schemas",
+        "modelDescription": "List the schemas in a Lakebase Postgres database (system schemas are left out).",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            },
+            "database": {
+              "type": "string",
+              "description": "Database name. Defaults to the connection's current database."
+            }
+          }
+        }
+      },
+      {
+        "name": "lakebase_list_tables",
+        "toolReferenceName": "lakebaseTables",
+        "displayName": "Lakebase: list tables",
+        "modelDescription": "List tables and views in a Lakebase Postgres database, optionally only in one schema.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            },
+            "database": {
+              "type": "string",
+              "description": "Database name. Defaults to the connection's current database."
+            },
+            "schema": {
+              "type": "string",
+              "description": "Only list tables in this schema."
+            }
+          }
+        }
+      },
+      {
+        "name": "lakebase_describe_table",
+        "toolReferenceName": "lakebaseDescribeTable",
+        "displayName": "Lakebase: describe table",
+        "modelDescription": "Describe a Lakebase Postgres table: columns, types, nullability, defaults, primary key and indexes.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            },
+            "database": {
+              "type": "string",
+              "description": "Database name. Defaults to the connection's current database."
+            },
+            "schema": {
+              "type": "string",
+              "description": "Schema name. Defaults to public."
+            },
+            "table": {
+              "type": "string",
+              "description": "Table name."
+            }
+          },
+          "required": [
+            "table"
+          ]
+        }
+      },
+      {
+        "name": "lakebase_run_query",
+        "toolReferenceName": "lakebaseQuery",
+        "displayName": "Lakebase: run query",
+        "modelDescription": "Run one SQL statement on Lakebase Postgres and get rows back as JSON (columns plus rows as arrays). Runs in a read-only transaction with a timeout and a row limit. Writes are refused unless the user turned them on, and then each write needs the user's confirmation. Send one statement per call, without BEGIN/COMMIT.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sql": {
+              "type": "string",
+              "description": "One SQL statement."
+            },
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            },
+            "database": {
+              "type": "string",
+              "description": "Database name. Defaults to the connection's current database."
+            },
+            "max_rows": {
+              "type": "integer",
+              "description": "Maximum rows to return. Defaults to the lakebaseConnect.mcp.maxRows setting."
+            }
+          },
+          "required": [
+            "sql"
+          ]
+        }
+      },
+      {
+        "name": "lakebase_explain_query",
+        "toolReferenceName": "lakebaseExplain",
+        "displayName": "Lakebase: explain query",
+        "modelDescription": "Get the Postgres EXPLAIN plan for one SQL statement on Lakebase. analyze=true (EXPLAIN ANALYZE, which really runs the statement) is only allowed when the user has turned on AI writes.",
+        "canBeReferencedInPrompt": true,
+        "when": "lakebaseConnect.lmToolsFallback",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sql": {
+              "type": "string",
+              "description": "One SQL statement to explain."
+            },
+            "connection": {
+              "type": "string",
+              "description": "Saved connection name. Defaults to the active connection."
+            },
+            "database": {
+              "type": "string",
+              "description": "Database name. Defaults to the connection's current database."
+            },
+            "analyze": {
+              "type": "boolean",
+              "description": "Use EXPLAIN ANALYZE. Only allowed when AI writes are turned on."
+            }
+          },
+          "required": [
+            "sql"
+          ]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p . --noEmit",
+    "pretest": "tsc -p tsconfig.test.json",
+    "test": "node --test \"out/test/*.test.js\"",
+    "package": "npm run typecheck && vsce package --no-dependencies",
+    "vscode:prepublish": "node esbuild.mjs --production",
+    "vsce:publish": "vsce publish --no-dependencies"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pg": "^8.23.1",
+    "pg-cursor": "^2.22.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/pg": "^8.23.1",
+    "@types/pg-cursor": "^2.7.2",
+    "@types/vscode": "1.95.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
