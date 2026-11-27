@@ -203,7 +203,7 @@ class ConnectionForm {
         : signIn.username;
       done.push(`Signed in to Databricks as ${who}`);
       const host = await this.deps.service.resolvePgHost(draft);
-      done.push(`Postgres host: ${host}`);
+      done.push(`Postgres host: ${host}${draft.hostAddress ? ` (connecting to ${draft.hostAddress})` : ''}`);
       const client = await openClient(await this.deps.service.pgTarget(draft, draft.database));
       try {
         const res = await client.query<{ current_user: string; version: string }>('SELECT current_user, version()');

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { qualifiedName, quoteIdent } from '../src/catalog';
 import { ConnectionConfig } from '../src/connections';
+import { clientConfig } from '../src/db';
 import { checkForm, emptyForm, FormContext, formFromConnection, FormValues } from '../src/formModel';
 import { toStatementView } from '../src/results';
 
@@ -38,6 +39,7 @@ test('Azure SPN: every field is required, and the result is a clean connection',
     endpoint: ENDPOINT,
     instanceName: undefined,
     pgHost: undefined,
+    hostAddress: undefined,
     port: 5432,
     database: 'databricks_postgres',
     sslMode: 'require',
@@ -101,6 +103,7 @@ test('formFromConnection round-trips through checkForm', () => {
     lakebaseType: 'provisioned',
     instanceName: 'inst',
     pgHost: 'inst.database.example.com',
+    hostAddress: '10.1.2.3',
     port: 6543,
     database: 'app',
     sslMode: 'require',
@@ -111,6 +114,27 @@ test('formFromConnection round-trips through checkForm', () => {
   const r = checkForm(values, ctx({ editing: saved, validateName: () => undefined }));
   const { id: _id, ...rest } = saved;
   assert.deepEqual(r.connection, { ...rest, clientId: undefined, profile: undefined, endpoint: undefined });
+});
+
+test('host IP address: optional, must be an IP, and IPv6 brackets are dropped', () => {
+  const base = { authMode: 'azure-cli' as const, host: 'adb-1.azuredatabricks.net' };
+  assert.equal(checkForm(form(base), ctx()).connection?.hostAddress, undefined);
+  assert.equal(checkForm(form({ ...base, hostAddress: ' 10.0.0.4 ' }), ctx()).connection?.hostAddress, '10.0.0.4');
+  assert.equal(checkForm(form({ ...base, hostAddress: '[fd00::4]' }), ctx()).connection?.hostAddress, 'fd00::4');
+  assert.match(checkForm(form({ ...base, hostAddress: 'db.internal' }), ctx()).errors.hostAddress ?? '', /IP address/);
+  assert.match(checkForm(form({ ...base, hostAddress: '10.0.0.256' }), ctx()).errors.hostAddress ?? '', /IP address/);
+  assert.deepEqual(checkForm(form({ ...base, hostAddress: 'nope' }), ctx(), 'signin').errors, {}, 'not needed to sign in');
+});
+
+test('client config: connect to the host IP address, keep the host name for SNI and the certificate check', () => {
+  const target = { host: 'ep-1.database.azuredatabricks.net', port: 5432, user: 'u', database: 'd', password: async () => 't', ssl: { rejectUnauthorized: true } };
+  const viaIp = clientConfig({ ...target, hostAddress: '10.0.0.4' });
+  assert.equal(viaIp.host, '10.0.0.4');
+  assert.deepEqual(viaIp.ssl, { rejectUnauthorized: true, servername: 'ep-1.database.azuredatabricks.net' });
+  const plain = clientConfig(target);
+  assert.equal(plain.host, 'ep-1.database.azuredatabricks.net');
+  assert.deepEqual(plain.ssl, { rejectUnauthorized: true, servername: 'ep-1.database.azuredatabricks.net' });
+  assert.deepEqual(clientConfig({ ...target, host: '10.0.0.4' }).ssl, { rejectUnauthorized: true }, 'no IP address as SNI');
 });
 
 test('identifiers are quoted only when needed', () => {

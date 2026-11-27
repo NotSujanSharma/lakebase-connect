@@ -213,7 +213,7 @@ export function explainError(err: unknown, mode?: AuthMode): FriendlyError {
     return make(
       'network',
       'Could not reach the server.',
-      'Check your VPN or network. Outbound port 5432 is sometimes blocked by corporate firewalls; workspaces with private link need the private network.',
+      'Check your VPN or network. Outbound port 5432 is sometimes blocked by corporate firewalls; workspaces with private link need the private network. If the Postgres host name resolves to the wrong address there, set its private IP as "Host IP address" under More options in Edit Connection.',
     );
   }
 

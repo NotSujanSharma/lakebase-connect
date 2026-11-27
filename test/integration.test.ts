@@ -98,6 +98,21 @@ describe('integration with a real Postgres over TLS', { skip: !enabled && 'set L
     assert.equal(explainError(err).kind, 'tls');
   });
 
+  test('host IP address: connects to the IP, and still checks the certificate against the host name', async () => {
+    // lakebase.private.test does not resolve, so this only works if the IP address is used.
+    const client = await openClient({ ...target(), host: 'lakebase.private.test', hostAddress: '127.0.0.1' });
+    const res = await client.query('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()');
+    assert.equal(res.rows[0].ssl, true);
+    await client.end();
+    const wrongName = await openClient({ ...target(), host: 'wrong.private.test', hostAddress: '127.0.0.1' }).catch((e) => e);
+    assert.equal(wrongName.code, 'ERR_TLS_CERT_ALTNAME_INVALID');
+    const ca = target().ssl.ca as string[];
+    const check = await checkPostgresTls('lakebase.private.test', Number(env.LBC_IT_PORT), ca, '127.0.0.1');
+    assert.equal(check.ok, true);
+    assert.match(check.target, /lakebase\.private\.test:\d+ via 127\.0\.0\.1/);
+    assert.equal((await checkPostgresTls('wrong.private.test', Number(env.LBC_IT_PORT), ca, '127.0.0.1')).ok, false);
+  });
+
   test('a wrong token gives the Roles-page advice', async () => {
     const err = await openClient(target('databricks_postgres', async () => 'wrong')).catch((e) => e);
     assert.equal(explainError(err).kind, 'postgres-auth');
@@ -389,6 +404,10 @@ describe('corporate certificate, end to end over HTTPS and Postgres', { skip: !e
       const res = await client.query('SELECT current_user');
       assert.equal(res.rows[0].current_user, clientId);
       await client.end();
+      // A saved host IP address reaches Postgres: the looked-up host name is used for TLS only.
+      const viaIp = await openClient(await service.pgTarget({ ...conn, pgHost: 'lakebase.private.test', hostAddress: '127.0.0.1' }, 'databricks_postgres'));
+      assert.equal((await viaIp.query('SELECT current_user')).rows[0].current_user, clientId);
+      await viaIp.end();
     } finally {
       await service.dispose();
     }

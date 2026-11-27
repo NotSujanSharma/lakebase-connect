@@ -121,16 +121,19 @@ export function checkHttpsTls(host: string, port: number, ca: string[] | undefin
   });
 }
 
-/** Postgres SSLRequest, then a TLS handshake, the way libpq and node-postgres start a connection. */
-export function checkPostgresTls(host: string, port: number, ca: string[] | undefined, timeoutMs = 10_000): Promise<TlsCheck> {
-  const target = `${host}:${port} (Postgres)`;
+/**
+ * Postgres SSLRequest, then a TLS handshake, the way libpq and node-postgres start a connection.
+ * With `address`, connects to that IP and checks the certificate against `host`, like libpq's hostaddr.
+ */
+export function checkPostgresTls(host: string, port: number, ca: string[] | undefined, address?: string, timeoutMs = 10_000): Promise<TlsCheck> {
+  const target = `${host}:${port}${address ? ` via ${address}` : ''} (Postgres)`;
   return new Promise((resolve) => {
     const done = (result: TlsCheck) => {
       clearTimeout(timer);
       socket.destroy();
       resolve(result);
     };
-    const socket = net.connect(port, host);
+    const socket = net.connect(port, address || host);
     const timer = setTimeout(() => done({ target, ok: false, problem: `timed out after ${timeoutMs / 1000} s`, chain: [] }), timeoutMs);
     socket.on('error', (err) => done({ target, ok: false, problem: (err as NodeJS.ErrnoException).code ?? err.message, chain: [] }));
     socket.once('connect', () => socket.write(Buffer.from([0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f])));
@@ -139,7 +142,7 @@ export function checkPostgresTls(host: string, port: number, ca: string[] | unde
         done({ target, ok: false, problem: 'the server does not accept TLS', chain: [] });
         return;
       }
-      const secure = tls.connect({ socket, servername: host, rejectUnauthorized: false, ...(ca ? { ca } : {}) });
+      const secure = tls.connect({ socket, ...(net.isIP(host) ? {} : { servername: host }), rejectUnauthorized: false, ...(ca ? { ca } : {}) });
       secure.once('secureConnect', () => {
         const result = verdict(target, secure, host);
         secure.destroy();

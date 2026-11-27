@@ -47,7 +47,7 @@ export class StatusBar implements vscode.Disposable {
       tooltip.appendMarkdown(`Signed in as: \`${session.identity?.userName ?? 'unknown'}\`\n\n`);
       tooltip.appendMarkdown(`Postgres user: \`${session.username}\`\n\n`);
       if (info2?.pgHost) {
-        tooltip.appendMarkdown(`Host: \`${info2.pgHost}\`\n\n`);
+        tooltip.appendMarkdown(`Host: \`${info2.pgHost}\`${connection.hostAddress ? ` at \`${connection.hostAddress}\`` : ''}\n\n`);
       }
       if (info2?.credential) {
         tooltip.appendMarkdown(`Token refreshes automatically (next at ${new Date(info2.credential.refreshAt).toLocaleTimeString()})\n\n`);

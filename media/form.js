@@ -181,9 +181,15 @@
           ),
           el(
             'details',
-            { open: values.pgHost || values.port !== '5432' || values.database !== 'databricks_postgres' ? true : undefined },
+            { open: values.pgHost || values.hostAddress || values.port !== '5432' || values.database !== 'databricks_postgres' ? true : undefined },
             el('summary', {}, 'More options'),
             field('pgHost', 'Postgres host', textInput('pgHost', { placeholder: 'Looked up automatically' }), 'Leave empty unless you use a custom DNS name.'),
+            field(
+              'hostAddress',
+              'Host IP address (hostaddr)',
+              textInput('hostAddress', { placeholder: 'Optional, for example 10.0.0.4' }),
+              'For private link: connect to this IP instead of looking up the host name. TLS still checks the host name, like hostaddr in psql.',
+            ),
             el('div', { class: 'two' }, field('port', 'Port', textInput('port')), field('database', 'Default database', textInput('database'))),
           ),
         ),

@@ -212,6 +212,22 @@ own HTTPS calls, so they use their own certificate settings: `REQUESTS_CA_BUNDLE
 the OS certificate store (or `SSL_CERT_FILE` on Linux) for the Databricks CLI. If `az` or `databricks`
 works in your terminal but not here, VS Code was probably started without those environment variables.
 
+## Private link (connecting by IP address)
+
+If your Lakebase endpoint is reached over a private link and its host name does not resolve to the
+private address from your computer, set the address yourself: **Edit Connection** → **More options** →
+**Host IP address (hostaddr)**. The extension then connects to that IP and still uses the host name for
+TLS (SNI and the certificate check), the same as `hostaddr` in psql:
+
+```
+psql "host=<postgres-host> hostaddr=10.0.0.4 dbname=databricks_postgres user=<you> sslmode=require"
+```
+
+Leave **Postgres host** empty to keep looking it up from Databricks. Only the Postgres connection uses
+the IP address: Databricks API calls still go to the workspace URL. A pgpass entry written by
+**Write pgpass Entry** uses the host name, which is what psql matches when you give both `host` and
+`hostaddr`.
+
 ## Fixing common errors
 
 Run **Lakebase: Show Diagnostics** first. It prints the sign-in mode, the identity the token belongs to,
@@ -227,7 +243,7 @@ host, when the Lakebase token expires, the TLS setup, and the result of `SELECT 
 | `password authentication failed` | The identity has **no Postgres role** on the Lakebase project. Add the SPN (by application ID) or user on the project's **Roles** page. |
 | `self-signed certificate`, `unable to get local issuer certificate`, `endpoints_resolution_error` | Your network inspects TLS. Run **Lakebase: Set Up Corporate Certificate** (see above). |
 | Signed in as the wrong identity | Check the diagnostics for environment variables like `DATABRICKS_TOKEN` or `ARM_CLIENT_ID`, and for profile fallbacks. |
-| `ENOTFOUND`, timeouts | Check the host names, VPN, and that outbound port 5432 is allowed. |
+| `ENOTFOUND`, timeouts | Check the host names, VPN, and that outbound port 5432 is allowed. With a private link, set the host IP address (see above). |
 
 Secrets and tokens are never written to settings or logs. Everything printed to the output channel
 goes through a redaction filter.

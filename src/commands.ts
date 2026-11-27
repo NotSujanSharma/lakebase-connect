@@ -1130,7 +1130,7 @@ export class Controller implements vscode.Disposable {
       await vscode.env.clipboard.writeText(credential.token);
       this.log.info(`Copied a Lakebase token for "${connection.name}" to the clipboard (valid until ${new Date(credential.expiresAt).toLocaleTimeString()}).`);
       const choice = await vscode.window.showInformationMessage(
-        `Token copied. It is valid until ${new Date(credential.expiresAt).toLocaleTimeString()}. User: ${pg.user} · Host: ${pg.host} · Port: ${pg.port} · Database: ${pg.database} · SSL: require.`,
+        `Token copied. It is valid until ${new Date(credential.expiresAt).toLocaleTimeString()}. User: ${pg.user} · Host: ${pg.host}${pg.hostAddress ? ` · Host address (hostaddr): ${pg.hostAddress}` : ''} · Port: ${pg.port} · Database: ${pg.database} · SSL: require.`,
         'Copy User',
         'Copy Host',
       );

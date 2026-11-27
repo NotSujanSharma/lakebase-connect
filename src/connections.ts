@@ -25,6 +25,11 @@ export interface ConnectionConfig {
   instanceName?: string;
   /** Postgres host name. Looked up from the endpoint or instance when empty. */
   pgHost?: string;
+  /**
+   * IP address to connect to instead of looking up the Postgres host name, like libpq's hostaddr
+   * (for example a private link endpoint). The host name is still used for TLS.
+   */
+  hostAddress?: string;
   port: number;
   database: string;
   sslMode: 'require';

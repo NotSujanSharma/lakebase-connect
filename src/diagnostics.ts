@@ -17,6 +17,7 @@ const EXTRA_ENV_VARS = [
   'HTTP_PROXY',
   'NO_PROXY',
   'PGHOST',
+  'PGHOSTADDR',
   'PGUSER',
   'PGPASSWORD',
   'PGPASSFILE',
@@ -72,7 +73,7 @@ export async function runCertificateChecks(
     checks.push(checkHttpsTls(ENTRA_HOST, 443, deps.ca));
   }
   if (deps.pgHost) {
-    checks.push(checkPostgresTls(deps.pgHost, connection.port, deps.ca));
+    checks.push(checkPostgresTls(deps.pgHost, connection.port, deps.ca, connection.hostAddress));
   }
   const results = await Promise.all(checks);
   for (const check of results) {
@@ -116,6 +117,9 @@ export async function runDiagnostics(connection: ConnectionConfig, deps: Diagnos
     out(`Lakebase:          provisioned instance ${connection.instanceName ?? '(not set)'}`);
   } else {
     out(`Lakebase:          autoscaling endpoint ${connection.endpoint ?? '(not set)'}`);
+  }
+  if (connection.hostAddress) {
+    out(`Host IP address:   ${connection.hostAddress}`);
   }
   out(`Port / database:   ${connection.port} / ${database}`);
   out(`VS Code platform:  ${os.platform()} ${os.release()}, Node ${process.versions.node}`);
@@ -180,6 +184,9 @@ export async function runDiagnostics(connection: ConnectionConfig, deps: Diagnos
   try {
     const host = await service.resolvePgHost(connection);
     out(`  ✓ ${host}${connection.pgHost ? ' (set on the connection)' : ' (looked up from Databricks)'}`);
+    if (connection.hostAddress) {
+      out(`  ✓ Connecting to ${connection.hostAddress} (host IP address set on the connection); TLS still checks ${host}`);
+    }
     if (!connection.pgHost && !(await runCertificateChecks(connection, { out, ca, https: false, pgHost: host }))) {
       ok = false;
     }

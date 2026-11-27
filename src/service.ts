@@ -211,6 +211,7 @@ export class LakebaseService {
     const { ssl } = buildSsl(this.deps.settings().tls, this.env, this.homeDir);
     return {
       host,
+      hostAddress: connection.hostAddress,
       port: connection.port,
       user: rt.username,
       database,

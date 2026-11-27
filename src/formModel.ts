@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { isAzureHost } from './auth/types';
 import {
   AuthMode,
@@ -25,6 +26,7 @@ export interface FormValues {
   endpoint: string;
   instanceName: string;
   pgHost: string;
+  hostAddress: string;
   port: string;
   database: string;
   allowAi: boolean;
@@ -85,6 +87,7 @@ export function emptyForm(): FormValues {
     endpoint: '',
     instanceName: '',
     pgHost: '',
+    hostAddress: '',
     port: String(DEFAULT_PORT),
     database: DEFAULT_DATABASE,
     allowAi: false,
@@ -104,10 +107,17 @@ export function formFromConnection(c: ConnectionConfig, allowAi: boolean): FormV
     endpoint: c.endpoint ?? '',
     instanceName: c.instanceName ?? '',
     pgHost: c.pgHost ?? '',
+    hostAddress: c.hostAddress ?? '',
     port: String(c.port),
     database: c.database,
     allowAi,
   };
+}
+
+/** An IP address as typed, without spaces or the brackets around an IPv6 address. */
+export function parseHostAddress(value: string): string {
+  const trimmed = value.trim();
+  return /^\[.*\]$/.test(trimmed) ? trimmed.slice(1, -1) : trimmed;
 }
 
 /** True when the form must have a newly typed secret (none saved for this mode). */
@@ -182,6 +192,7 @@ export function checkForm(values: FormValues, ctx: FormContext, scope: FormScope
     }
   }
 
+  const hostAddress = parseHostAddress(v.hostAddress ?? '');
   if (scope !== 'signin') {
     if (v.lakebaseType === 'provisioned') {
       if (!v.instanceName.trim()) {
@@ -202,6 +213,9 @@ export function checkForm(values: FormValues, ctx: FormContext, scope: FormScope
     if (v.pgHost.trim() && /[\s/:]/.test(v.pgHost.trim())) {
       errors.pgHost = 'Enter only the host name, without a scheme, port or path.';
     }
+    if (hostAddress && !isIP(hostAddress)) {
+      errors.hostAddress = 'Enter an IP address, such as 10.0.0.4. To use a different host name, set the Postgres host instead.';
+    }
   }
 
   if (Object.keys(errors).length) {
@@ -218,6 +232,7 @@ export function checkForm(values: FormValues, ctx: FormContext, scope: FormScope
     endpoint: v.lakebaseType === 'autoscaling' ? v.endpoint.trim() || undefined : undefined,
     instanceName: v.lakebaseType === 'provisioned' ? v.instanceName.trim() || undefined : undefined,
     pgHost: v.pgHost.trim() || undefined,
+    hostAddress: hostAddress || undefined,
     port: Number(v.port.trim()) || DEFAULT_PORT,
     database: v.database.trim() || DEFAULT_DATABASE,
     sslMode: 'require',

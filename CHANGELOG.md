@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- **Host IP address (hostaddr)** for private link: set it under More options in the connection form and
+  the extension connects to that IP instead of looking up the Postgres host name. TLS still checks the
+  host name, like `hostaddr` in psql. Show Diagnostics and Check Certificates connect through it too.
+
 ## 0.5.0
 
 - **Run the statement under the cursor**: Ctrl+Enter (Cmd+Enter) now runs the selection or the statement

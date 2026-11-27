@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type * as tls from 'node:tls';
 import { Client, ClientBase, ClientConfig, CustomTypesConfig, Pool, QueryArrayResult } from 'pg';
 import Cursor from 'pg-cursor';
@@ -8,6 +9,8 @@ export const APPLICATION_NAME = 'lakebase-connect-vscode';
 
 export interface PgTarget {
   host: string;
+  /** Connect to this IP address instead of looking up `host`, which is still used for TLS (libpq's hostaddr). */
+  hostAddress?: string;
   port: number;
   user: string;
   database: string;
@@ -47,12 +50,14 @@ export const TEXT_TYPES: CustomTypesConfig = {
 
 export function clientConfig(target: PgTarget): ClientConfig {
   return {
-    host: target.host,
+    host: target.hostAddress || target.host,
     port: target.port,
     user: target.user,
     database: target.database,
     password: target.password,
-    ssl: { ...target.ssl, servername: target.host },
+    // SNI and the certificate check use the host name even when connecting to an IP address.
+    // SNI must not be an IP address (RFC 6066), so a host given as one is left to node-postgres.
+    ssl: isIP(target.host) ? { ...target.ssl } : { ...target.ssl, servername: target.host },
     application_name: APPLICATION_NAME,
     connectionTimeoutMillis: 30_000,
     keepAlive: true,
