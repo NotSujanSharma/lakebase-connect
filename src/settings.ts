@@ -8,6 +8,10 @@ export interface Settings {
   maxRows: number;
   queryTimeoutSeconds: number;
   resultsView: 'grid' | 'outputChannel';
+  runWithoutSelection: 'statement' | 'file';
+  codeLens: boolean;
+  autocomplete: boolean;
+  historyMaxEntries: number;
   databricksCliPath: string;
   tls: TlsSettings;
   mcpEnabled: boolean;
@@ -20,6 +24,10 @@ export function readSettings(): Settings {
     maxRows: Math.max(1, c.get<number>('maxRows', 500)),
     queryTimeoutSeconds: Math.max(0, c.get<number>('queryTimeoutSeconds', 300)),
     resultsView: c.get<string>('resultsView', 'grid') === 'outputChannel' ? 'outputChannel' : 'grid',
+    runWithoutSelection: c.get<string>('runWithoutSelection', 'statement') === 'file' ? 'file' : 'statement',
+    codeLens: c.get<boolean>('codeLens', true),
+    autocomplete: c.get<boolean>('autocomplete', true),
+    historyMaxEntries: Math.max(0, Math.min(5000, c.get<number>('history.maxEntries', 500))),
     databricksCliPath: c.get<string>('databricksCliPath', 'databricks') || 'databricks',
     tls: {
       caFile: c.get<string>('tls.caFile', ''),

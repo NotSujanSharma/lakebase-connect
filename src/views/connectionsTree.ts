@@ -5,6 +5,7 @@ import { AUTH_MODE_LABELS, AUTH_MODE_SHORT, ConnectionConfig, ConnectionStore } 
 import { explainError } from '../errors';
 import { LakebaseService } from '../service';
 import { ActiveSession } from '../session';
+import { Sessions } from '../sessions';
 
 export type TreeNode =
   | { kind: 'connection'; connectionId: string }
@@ -18,7 +19,7 @@ export type TreeNode =
 export interface TreeDeps {
   store: ConnectionStore;
   service: LakebaseService;
-  active: () => ActiveSession | undefined;
+  sessions: Sessions;
   allowedConnections: () => string[];
 }
 
@@ -64,17 +65,17 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
   }
 
   private isActive(connectionId: string): boolean {
-    return this.deps.active()?.connection.id === connectionId;
+    return this.deps.sessions.isConnected(connectionId);
   }
 
   getTreeItem(node: TreeNode): vscode.TreeItem {
     const item = this.buildItem(node);
     // VS Code remembers expansion per id. A new id when a connection connects (or a database
-    // becomes current) lets it open automatically, whatever the user did with it before.
-    const active = this.deps.active();
+    // gets an open session) lets it open automatically, whatever the user did with it before.
+    const sessions = this.deps.sessions;
     const fresh =
-      (node.kind === 'connection' && active?.connection.id === node.connectionId) ||
-      (node.kind === 'database' && active?.connection.id === node.connectionId && active.database === node.database);
+      (node.kind === 'connection' && sessions.isConnected(node.connectionId)) ||
+      (node.kind === 'database' && !!sessions.get(node.connectionId, node.database));
     item.id = nodeId(node) + (fresh ? '#open' : '');
     return item;
   }
@@ -84,14 +85,18 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
     switch (node.kind) {
       case 'connection': {
         const connection = this.deps.store.get(node.connectionId);
-        const active = this.deps.active();
-        const isActive = active?.connection.id === node.connectionId;
+        const open = this.deps.sessions.forConnection(node.connectionId);
+        const isActive = open.length > 0;
         const item = new vscode.TreeItem(connection?.name ?? '(deleted)', isActive ? C.Expanded : C.Collapsed);
         item.contextValue = isActive ? 'connection.active' : 'connection';
         item.iconPath = new vscode.ThemeIcon('database', isActive ? new vscode.ThemeColor('charts.green') : undefined);
-        item.description = isActive ? `connected · ${active!.database}` : connection ? AUTH_MODE_SHORT[connection.authMode] : undefined;
+        item.description = isActive
+          ? `connected · ${open.length === 1 ? open[0].database : `${open.length} databases`}`
+          : connection
+            ? AUTH_MODE_SHORT[connection.authMode]
+            : undefined;
         if (connection) {
-          item.tooltip = this.connectionTooltip(connection, isActive ? active : undefined);
+          item.tooltip = this.connectionTooltip(connection, open[0]);
         }
         return item;
       }
@@ -103,12 +108,12 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
         return item;
       }
       case 'database': {
-        const current = this.deps.active()?.database === node.database;
-        const item = new vscode.TreeItem(node.database, current ? C.Expanded : C.Collapsed);
-        item.contextValue = current ? 'database.current' : 'database';
+        const open = !!this.deps.sessions.get(node.connectionId, node.database);
+        const item = new vscode.TreeItem(node.database, open ? C.Expanded : C.Collapsed);
+        item.contextValue = open ? 'database.open' : 'database';
         item.iconPath = new vscode.ThemeIcon('database');
-        item.description = current ? 'current' : undefined;
-        item.tooltip = current ? `${node.database} (the editor runs queries here)` : `${node.database}. Use "Use This Database" to run editor queries here.`;
+        item.description = open ? 'open' : undefined;
+        item.tooltip = `${node.database}${open ? ' (connected)' : ''}. "Use This Database" makes the active SQL file run here.`;
         return item;
       }
       case 'schema': {
@@ -188,7 +193,7 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
     try {
       switch (node.kind) {
         case 'connection': {
-          const pool = await this.deps.service.pool(connection, this.deps.active()!.database);
+          const pool = await this.deps.service.pool(connection, this.deps.sessions.databases(connection.id)[0] ?? connection.database);
           return (await listDatabases(pool)).map((database) => ({ kind: 'database', connectionId: node.connectionId, database }));
         }
         case 'database': {

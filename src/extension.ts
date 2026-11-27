@@ -2,14 +2,20 @@ import { execFile } from 'node:child_process';
 import * as vscode from 'vscode';
 import { registerAi } from './ai/register';
 import { CliResult, MicrosoftSession } from './auth/types';
+import { FileBindings } from './bindings';
 import { Controller } from './commands';
 import { ConnectionStore } from './connections';
+import { historyFile, QueryHistory } from './history';
 import { Log } from './log';
+import { SchemaCache } from './schemaCache';
 import { LakebaseService } from './service';
+import { Sessions } from './sessions';
 import { readSettings } from './settings';
 import { StatusBar } from './statusBar';
 import { ConnectionsTree } from './views/connectionsTree';
+import { HistoryTree } from './views/historyTree';
 import { ResultsView } from './views/resultsView';
+import { SqlAssistProvider, SqlCodeLens } from './views/sqlEditor';
 
 let controller: Controller | undefined;
 let service: LakebaseService | undefined;
@@ -39,6 +45,7 @@ function runCli(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<C
 /** Only under extension tests (--extensionTestsPath): lets UI tests add sample connections. */
 export interface TestApi {
   store: ConnectionStore;
+  history: QueryHistory;
 }
 
 export function activate(context: vscode.ExtensionContext): TestApi | undefined {
@@ -55,29 +62,50 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     log: (line) => log.info(line),
     onCredentialRefreshed: (id) => void controller?.onCredentialRefreshed(id),
   });
-  const statusBar = new StatusBar(service);
-  controller = new Controller(context, store, service, log, statusBar);
-  const tree = new ConnectionsTree({
-    store,
-    service,
-    active: () => controller?.activeSession,
-    allowedConnections: () => readSettings().ai.allowedConnections,
+  const lakebase = service;
+  const statusBar = new StatusBar(lakebase);
+  const sessions = new Sessions();
+  const bindings = new FileBindings(context.workspaceState);
+  const history = new QueryHistory(historyFile(context.globalStorageUri.fsPath), () => readSettings().historyMaxEntries);
+  const schemaCache = new SchemaCache(async (connectionId, database) => {
+    const connection = store.get(connectionId);
+    if (!connection) {
+      throw new Error('The connection no longer exists.');
+    }
+    return lakebase.pool(connection, database);
   });
+  const ctl = new Controller({ context, store, service: lakebase, log, statusBar, sessions, bindings, history, schemaCache });
+  controller = ctl;
+
+  const tree = new ConnectionsTree({ store, service: lakebase, sessions, allowedConnections: () => readSettings().ai.allowedConnections });
   const results = new ResultsView(context.extensionUri, {
-    copyCsv: (index) => void controller?.copyResultCsvAt(index),
-    cancel: () => void vscode.commands.executeCommand('lakebaseConnect.cancelQuery'),
+    copyCsv: (index) => void ctl.copyResultCsvAt(index),
+    cancel: () => void ctl.cancelGridQuery(),
   });
+  // No Run links on SQL files until there is a Lakebase connection to run them on.
+  const codeLens = new SqlCodeLens((document) => ctl.targetLabel(document), () => readSettings().codeLens && store.list().length > 0);
+  const assist = new SqlAssistProvider((document) => ctl.catalogFor(document), () => readSettings().autocomplete);
+  const historyTree = new HistoryTree(history);
+  const diagnostics = vscode.languages.createDiagnosticCollection('lakebase');
+  const sql: vscode.DocumentSelector = { language: 'sql' };
   context.subscriptions.push(
     tree,
     results,
+    codeLens,
+    historyTree,
+    diagnostics,
     vscode.window.createTreeView('lakebaseConnect.connections', { treeDataProvider: tree, showCollapseAll: true }),
+    vscode.window.createTreeView('lakebaseConnect.history', { treeDataProvider: historyTree }),
     vscode.window.registerWebviewViewProvider(ResultsView.viewId, results, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.languages.registerCodeLensProvider(sql, codeLens),
+    vscode.languages.registerCompletionItemProvider(sql, assist, '.', ' '),
+    vscode.languages.registerHoverProvider(sql, assist),
   );
-  controller.attachViews(tree, results);
-  controller.register();
-  controller.setAiRegistration(registerAi(context, controller.aiContext(), () => readSettings().mcpEnabled));
+  ctl.attachViews({ tree, results, codeLens, diagnostics });
+  ctl.register();
+  ctl.setAiRegistration(registerAi(context, ctl.aiContext(), () => readSettings().mcpEnabled));
   context.subscriptions.push(log, statusBar);
-  return context.extensionMode === vscode.ExtensionMode.Test ? { store } : undefined;
+  return context.extensionMode === vscode.ExtensionMode.Test ? { store, history } : undefined;
 }
 
 export async function deactivate(): Promise<void> {

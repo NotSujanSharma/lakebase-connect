@@ -37,14 +37,41 @@ versions get the same tools as Copilot "language model tools" instead.
    workspace, and **Test Connection** to check sign-in, credential and Postgres in one go.
 2. Click **Save & Connect**. The connection opens in the sidebar: databases → schemas → tables → columns.
 3. Click **New SQL File** (or right-click a table → **New Query for This Table**), write SQL and press
-   **Ctrl+Enter** (**Cmd+Enter** on macOS). Select text first to run only that part. Results appear in
-   the **Lakebase Results** panel.
+   **Ctrl+Enter** (**Cmd+Enter** on macOS) to run the statement under the cursor, or
+   **Ctrl+Shift+Enter** (**Cmd+Shift+Enter**) to run the whole file. Results appear in the
+   **Lakebase Results** panel.
 
 On a company network that inspects TLS (you need a corporate `.crt` file for your scripts), run
 **Lakebase: Set Up Corporate Certificate** first. See [Corporate networks](#corporate-networks-tls-inspection).
 
-The status bar shows `Lakebase: <connection> / <database>`. Click it for Select Database, Disconnect,
-Diagnostics and more. Hover it, or a connection in the sidebar, to see who you are signed in as.
+The status bar shows the connection and database of the SQL file you are in. Click it for Choose
+Connection for This File, Select Database, Disconnect, Diagnostics and more. Hover it, or a connection
+in the sidebar, to see who you are signed in as.
+
+## Writing SQL
+
+![Autocomplete of columns from the connected database](docs/images/autocomplete.png)
+
+- **Run the statement under the cursor** with **Ctrl+Enter** (**Cmd+Enter**), or click **▶ Run** above any
+  statement. Select text to run exactly that; **Ctrl+Shift+Enter** (**Cmd+Shift+Enter**) or the
+  **Run All** button runs the whole file. The statement that ran is highlighted briefly, and if Postgres
+  reports an error position, the word is underlined in the editor and listed in Problems. (To get the
+  old "run the whole file" behaviour on Ctrl+Enter, set `lakebaseConnect.runWithoutSelection` to `file`.)
+- **Each SQL file remembers its connection and database.** The first line shows it (for example
+  `dev-spn / databricks_postgres`); click it, or use **Choose Connection for This File**, to change it. Open
+  one file on dev and another on prod side by side: each runs on its own session. A new file, or one
+  that has never run, uses the connection you used last. **New SQL File** and **New Query for This Table**
+  from the sidebar start on that connection and database.
+- **Autocomplete and hover** from the live schema of the file's connection: tables and views after
+  `FROM`/`JOIN`, columns after `alias.` or `table.`, tables after `schema.`, and the columns of the
+  tables in the statement anywhere else. Hover a table to see its columns, or a column to see its
+  type, key and default. This only works while the connection is open (typing never signs you in),
+  and names are quoted when they need to be.
+- **Query history**: every query you run from the editor is listed under **Query History** in the
+  sidebar, with its connection, result and time. Open it in a new editor, run it again, copy it or
+  search it. History is kept only on this computer, never includes results, and passwords in SQL
+  (for example `PASSWORD '...'`) are masked. Set `lakebaseConnect.history.maxEntries` to `0` to turn
+  it off.
 
 ## The sidebar and results panel
 
@@ -108,9 +135,12 @@ way round), you get a warning.
 | --- | --- |
 | Lakebase: Add / Edit / Delete Connection | Open the connection form, or delete a connection (and its secret). |
 | Lakebase: Connect / Disconnect | Open or close the editor's Postgres session. |
-| Lakebase: Select Database | List databases and switch. |
-| Lakebase: New SQL File | Open an untitled SQL editor. |
-| Lakebase: Run Query (Ctrl/Cmd+Enter) | Run the selection, or the whole file. |
+| Lakebase: Choose Connection for This File | Pick the connection and database the current SQL file runs on. |
+| Lakebase: Select Database | Switch the current file (or the default) to another database. |
+| Lakebase: New SQL File | Open an untitled SQL editor on the current connection. |
+| Lakebase: Run Statement or Selection (Ctrl/Cmd+Enter) | Run the selection, or the statement under the cursor. |
+| Lakebase: Run All (Ctrl/Cmd+Shift+Enter) | Run the whole file. |
+| Lakebase: Search / Clear Query History | Find a past query, or forget them all. |
 | Lakebase: Cancel Query | `pg_cancel_backend`, or close the connection if that fails. |
 | Lakebase: Show Diagnostics | Step-by-step check of a connection (see below). |
 | Lakebase: Set Up Corporate Certificate | Trust your company's root certificate file, or the certificates installed on this computer. |
@@ -122,8 +152,8 @@ way round), you get a warning.
 
 How queries run:
 
-- The editor keeps one Postgres session open, so `BEGIN`, `SET` and temporary tables carry over between
-  runs, as in psql.
+- Each connection and database has its own Postgres session, kept open, so `BEGIN`, `SET` and temporary
+  tables carry over between runs, as in psql.
 - A single statement is read through a cursor, so only `lakebaseConnect.maxRows` rows (default 500) are
   ever fetched. Several statements are sent together and each result is shown.
 - `lakebaseConnect.queryTimeoutSeconds` (default 300) sets `statement_timeout`.
@@ -136,6 +166,10 @@ How queries run:
 | `lakebaseConnect.maxRows` | 500 | Rows shown per result. |
 | `lakebaseConnect.queryTimeoutSeconds` | 300 | `statement_timeout` for editor queries (0 = none). |
 | `lakebaseConnect.resultsView` | `grid` | `grid` (Lakebase Results panel) or `outputChannel` (text only). |
+| `lakebaseConnect.runWithoutSelection` | `statement` | What Ctrl/Cmd+Enter runs with nothing selected: `statement` or `file`. |
+| `lakebaseConnect.codeLens` | true | ▶ Run above each statement and the connection on the first line. |
+| `lakebaseConnect.autocomplete` | true | Suggestions and hover from the connected database. |
+| `lakebaseConnect.history.maxEntries` | 500 | Queries kept in the history (0 = off). |
 | `lakebaseConnect.databricksCliPath` | `databricks` | For mode E. Machine setting. |
 | `lakebaseConnect.tls.caFile` | | Your company's root certificate (`.crt`/`.pem`/`.cer`, PEM or DER). Used for Databricks, Microsoft sign-in and Postgres. Machine setting. |
 | `lakebaseConnect.tls.useSystemCertificates` | true | Also trust the certificates installed on this computer (needs VS Code with Node 22.15+). |

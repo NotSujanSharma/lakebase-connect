@@ -12,6 +12,8 @@ import { AiContext, AiSettings, callTool } from '../src/ai/tools';
 import { AzureSpnAuth } from '../src/auth/azure';
 import { listColumns, listDatabases, listSchemas, listTables, qualifiedName } from '../src/catalog';
 import { TrustCache } from '../src/certs';
+import { SchemaCache } from '../src/schemaCache';
+import { completionContext, hoverText, nameAt, statementTokens, suggest, tableRefs } from '../src/sqlAssist';
 import { ConnectionConfig, ConnectionStore } from '../src/connections';
 import { createPool, execute, openClient, PgTarget } from '../src/db';
 import { printTlsCheck } from '../src/diagnostics';
@@ -153,6 +155,30 @@ describe('integration with a real Postgres over TLS', { skip: !enabled && 'set L
     }
   });
 
+  test('autocomplete and hover against the real catalog', async () => {
+    const pool = createPool(target(), () => undefined);
+    try {
+      const catalog = new SchemaCache(async () => pool).view('it', 'databricks_postgres');
+      assert.deepEqual(await catalog.searchPath(), ['public'], 'current_schemas without pg_catalog');
+      const complete = async (withCursor: string) => {
+        const offset = withCursor.indexOf('|');
+        const text = withCursor.replace('|', '');
+        return suggest(completionContext(text, offset), tableRefs(text, statementTokens(text, offset).all), catalog);
+      };
+      assert.deepEqual((await complete('SELECT o.| FROM sales.orders o')).map((x) => x.label), ['order_id', 'amount']);
+      const tables = await complete('SELECT * FROM |');
+      assert.ok(tables.some((x) => x.insertText === 'items'), 'public table unqualified');
+      assert.ok(tables.some((x) => x.insertText === 'sales.orders'), 'other schema qualified');
+      assert.deepEqual((await complete('SELECT * FROM sales.|')).map((x) => x.label), ['orders']);
+      const text = 'SELECT i.name FROM items i';
+      const offset = text.indexOf('name') + 1;
+      const hover = await hoverText(nameAt(text, offset)!, tableRefs(text, statementTokens(text, offset).all), catalog);
+      assert.match(hover ?? '', /items\\\.name\*\* `text` · not null/);
+    } finally {
+      await pool.end();
+    }
+  });
+
   test('editor session: keeps session state, applies statement_timeout, cancels, and retries a rejected login', async () => {
     const service = fakeService(['stale-token']);
     const session = new ActiveSession(connection, 'databricks_postgres', env.LBC_IT_USER!, undefined, service as unknown as LakebaseService, () => undefined);
@@ -173,10 +199,16 @@ describe('integration with a real Postgres over TLS', { skip: !enabled && 'set L
       assert.equal(cancelled.code, '57014');
       assert.equal(session.isRunning, false);
 
+      // A second session on another database runs alongside the first (one session per file target).
       assert.ok((await session.listDatabases()).includes('other_db'));
-      await session.useDatabase('other_db');
-      const [db] = await session.run('SELECT current_database()', 10, 60);
-      assert.equal(db.rows[0][0], 'other_db');
+      const other = new ActiveSession(connection, 'other_db', env.LBC_IT_USER!, undefined, service as unknown as LakebaseService, () => undefined);
+      try {
+        const [[db], [stillTemp]] = await Promise.all([other.run('SELECT current_database()', 10, 60), session.run('SELECT count(*) FROM keep', 10, 60)]);
+        assert.equal(db.rows[0][0], 'other_db');
+        assert.equal(stillTemp.rows[0][0], '0', 'the first session kept its temp table');
+      } finally {
+        await other.close();
+      }
     } finally {
       await session.close();
       await service.end();

@@ -23,7 +23,10 @@ export const LIST_TABLES_SQL = `SELECT n.nspname AS schema, c.relname AS name,
    AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
    AND ($1::text IS NULL OR n.nspname = $1)
  ORDER BY 1, 2
- LIMIT ${MAX_TABLES}`;
+ LIMIT $2`;
+
+/** Schemas that unqualified names resolve to, in order (implicit schemas such as pg_catalog left out). */
+export const SEARCH_PATH_SQL = 'SELECT unnest(current_schemas(false)) AS schema';
 
 export const LIST_COLUMNS_SQL = `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, NOT a.attnotnull AS nullable,
        pg_get_expr(d.adbin, d.adrelid) AS default, col_description(a.attrelid, a.attnum) AS comment,
@@ -60,8 +63,12 @@ export async function listSchemas(db: Queryable): Promise<string[]> {
   return (await db.query<{ schema_name: string }>(LIST_SCHEMAS_SQL)).rows.map((r) => r.schema_name);
 }
 
-export async function listTables(db: Queryable, schema?: string): Promise<TableInfo[]> {
-  return (await db.query<TableInfo & QueryResultRow>(LIST_TABLES_SQL, [schema ?? null])).rows;
+export async function listTables(db: Queryable, schema?: string, limit = MAX_TABLES): Promise<TableInfo[]> {
+  return (await db.query<TableInfo & QueryResultRow>(LIST_TABLES_SQL, [schema ?? null, limit])).rows;
+}
+
+export async function searchPath(db: Queryable): Promise<string[]> {
+  return (await db.query<{ schema: string }>(SEARCH_PATH_SQL)).rows.map((r) => r.schema);
 }
 
 export async function listColumns(db: Queryable, schema: string, table: string): Promise<ColumnInfo[]> {

@@ -80,7 +80,7 @@ test('every menu, view and welcome link points at a real command, and webview fi
     }
   }
   const viewIds = Object.values(pkg.contributes.views as Record<string, Array<{ id: string }>>).flat().map((v) => v.id);
-  assert.deepEqual(viewIds.sort(), ['lakebaseConnect.connections', 'lakebaseConnect.results']);
+  assert.deepEqual(viewIds.sort(), ['lakebaseConnect.connections', 'lakebaseConnect.history', 'lakebaseConnect.results']);
   for (const file of ['media/sidebar.svg', 'media/results.js', 'media/results.css', 'media/form.js', 'media/form.css']) {
     assert.ok(readFileSync(path.join(root, file)).length > 0, file);
   }

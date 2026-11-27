@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+- **Run the statement under the cursor**: Ctrl+Enter (Cmd+Enter) now runs the selection or the statement
+  under the cursor instead of the whole file, and a **▶ Run** link sits above every statement.
+  **Run All** (Ctrl+Shift+Enter / Cmd+Shift+Enter) runs the whole file. The statement that ran is
+  highlighted, and Postgres errors are underlined at the position they occurred. Set
+  `lakebaseConnect.runWithoutSelection` to `file` for the old behaviour.
+- **Each SQL file remembers its connection and database**, shown on its first line and in the status bar.
+  Several connections and databases can be open at once, each with its own session, so a dev file and a
+  prod file can run side by side. Choose Connection for This File changes it.
+- **Autocomplete and hover** from the live schema: schemas, tables, views and columns (through aliases
+  too), with column types, keys and defaults on hover.
+- **Query history** in the sidebar: open, run again, copy, search or delete past queries. Stored only on
+  this computer, without results, with passwords in SQL masked.
+- Passwords in SQL such as `PASSWORD '...'` are now also masked in the Lakebase output log.
+
 ## 0.4.0
 
 - **Sidebar**: a Lakebase view in the activity bar with your connections, their sign-in mode and status,

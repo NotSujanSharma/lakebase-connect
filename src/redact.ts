@@ -21,6 +21,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\b(?:dapi|dose|dkea)[a-f0-9]{20,}(?:-\d+)?\b/gi, '<redacted-token>'],
   // Authorization header values.
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/g, '$1 ***'],
+  // SQL such as CREATE ROLE x PASSWORD '...' or ALTER USER x WITH PASSWORD '...'.
+  [/\b(password)(\s+)'(?:[^']|'')*'/gi, "$1$2'***'"],
   // password=... in connection strings and form bodies.
   [/\b(password|client_secret|pwd)(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s;&"',}]+)/gi, '$1$2***'],
   // postgres://user:password@host

@@ -29,7 +29,7 @@ export class ActiveSession {
 
   constructor(
     readonly connection: ConnectionConfig,
-    public database: string,
+    readonly database: string,
     readonly username: string,
     readonly identity: Identity | undefined,
     private readonly service: LakebaseService,
@@ -116,21 +116,6 @@ export class ActiveSession {
     }
     await this.closeClient();
     return 'closed';
-  }
-
-  async useDatabase(database: string): Promise<void> {
-    if (database === this.database && this.alive) {
-      return;
-    }
-    const previous = this.database;
-    await this.closeClient();
-    this.database = database;
-    try {
-      await this.ensureClient();
-    } catch (err) {
-      this.database = previous;
-      throw err;
-    }
   }
 
   async listDatabases(): Promise<string[]> {

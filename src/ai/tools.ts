@@ -296,7 +296,7 @@ export const TOOLS: ToolDefinition[] = [
       const target = resolveTarget(ctx, args);
       const schema = typeof args.schema === 'string' && args.schema.trim() ? args.schema.trim() : null;
       ctx.log(`[${source}] list_tables on ${target.connection.name}/${target.database}${schema ? ` (schema ${schema})` : ''}`);
-      const rows = await readOnlyQuery(ctx, target, LIST_TABLES_SQL, [schema]);
+      const rows = await readOnlyQuery(ctx, target, LIST_TABLES_SQL, [schema, MAX_TABLES]);
       return { tables: rows, ...(rows.length === MAX_TABLES ? { note: `Only the first ${MAX_TABLES} are listed. Pass a schema to narrow it down.` } : {}) };
     },
   },

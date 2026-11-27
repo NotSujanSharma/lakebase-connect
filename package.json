@@ -2,7 +2,7 @@
   "name": "lakebase-connect",
   "displayName": "Lakebase Connect",
   "description": "Connect to Databricks Lakebase (managed Postgres) with automatic short-lived credentials, run SQL from the editor, and let Copilot query it safely. Unofficial, not affiliated with Databricks.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "publisher": "notsujansharma",
   "license": "MIT",
@@ -79,6 +79,12 @@
         "category": "Lakebase"
       },
       {
+        "command": "lakebaseConnect.chooseConnection",
+        "title": "Choose Connection for This File",
+        "category": "Lakebase",
+        "icon": "$(database)"
+      },
+      {
         "command": "lakebaseConnect.newSqlFile",
         "title": "New SQL File",
         "category": "Lakebase",
@@ -86,7 +92,19 @@
       },
       {
         "command": "lakebaseConnect.runQuery",
-        "title": "Run Query",
+        "title": "Run Statement or Selection",
+        "category": "Lakebase",
+        "icon": "$(play)"
+      },
+      {
+        "command": "lakebaseConnect.runAll",
+        "title": "Run All (Whole File)",
+        "category": "Lakebase",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "lakebaseConnect.runStatement",
+        "title": "Run Statement",
         "category": "Lakebase",
         "icon": "$(play)"
       },
@@ -175,6 +193,42 @@
         "command": "lakebaseConnect.copyName",
         "title": "Copy Name",
         "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.openHistoryEntry",
+        "title": "Open in Editor",
+        "category": "Lakebase",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "lakebaseConnect.rerunHistoryEntry",
+        "title": "Run Again",
+        "category": "Lakebase",
+        "icon": "$(play)"
+      },
+      {
+        "command": "lakebaseConnect.copyHistoryEntry",
+        "title": "Copy SQL",
+        "category": "Lakebase",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "lakebaseConnect.deleteHistoryEntry",
+        "title": "Delete from History",
+        "category": "Lakebase",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "lakebaseConnect.searchHistory",
+        "title": "Search Query History",
+        "category": "Lakebase",
+        "icon": "$(search)"
+      },
+      {
+        "command": "lakebaseConnect.clearHistory",
+        "title": "Clear Query History",
+        "category": "Lakebase",
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -198,18 +252,48 @@
         {
           "command": "lakebaseConnect.copyName",
           "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.runStatement",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.openHistoryEntry",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.rerunHistoryEntry",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.copyHistoryEntry",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.deleteHistoryEntry",
+          "when": "false"
         }
       ],
       "editor/title": [
         {
           "command": "lakebaseConnect.runQuery",
           "when": "resourceLangId == sql && !lakebaseConnect.queryRunning",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "lakebaseConnect.runAll",
+          "when": "resourceLangId == sql && !lakebaseConnect.queryRunning",
+          "group": "navigation@2"
         },
         {
           "command": "lakebaseConnect.cancelQuery",
           "when": "resourceLangId == sql && lakebaseConnect.queryRunning",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "lakebaseConnect.chooseConnection",
+          "when": "resourceLangId == sql",
+          "group": "1_lakebase@1"
         }
       ],
       "view/title": [
@@ -242,6 +326,16 @@
           "command": "lakebaseConnect.showMcpStatus",
           "when": "view == lakebaseConnect.connections",
           "group": "2_ai@2"
+        },
+        {
+          "command": "lakebaseConnect.searchHistory",
+          "when": "view == lakebaseConnect.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "lakebaseConnect.clearHistory",
+          "when": "view == lakebaseConnect.history",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -262,7 +356,7 @@
         },
         {
           "command": "lakebaseConnect.useDatabase",
-          "when": "view == lakebaseConnect.connections && viewItem == database",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^database/",
           "group": "inline@1"
         },
         {
@@ -312,7 +406,7 @@
         },
         {
           "command": "lakebaseConnect.useDatabase",
-          "when": "view == lakebaseConnect.connections && viewItem == database",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^database/",
           "group": "1_session@1"
         },
         {
@@ -329,6 +423,41 @@
           "command": "lakebaseConnect.copyName",
           "when": "view == lakebaseConnect.connections && viewItem =~ /^(database|schema|table|view|column)/",
           "group": "9_copy@1"
+        },
+        {
+          "command": "lakebaseConnect.newSqlFile",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^database/",
+          "group": "1_session@2"
+        },
+        {
+          "command": "lakebaseConnect.rerunHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "inline@1"
+        },
+        {
+          "command": "lakebaseConnect.copyHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "inline@2"
+        },
+        {
+          "command": "lakebaseConnect.openHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "1_open@1"
+        },
+        {
+          "command": "lakebaseConnect.rerunHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "1_open@2"
+        },
+        {
+          "command": "lakebaseConnect.copyHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "lakebaseConnect.deleteHistoryEntry",
+          "when": "view == lakebaseConnect.history && viewItem == historyEntry",
+          "group": "2_edit@2"
         }
       ]
     },
@@ -337,6 +466,12 @@
         "command": "lakebaseConnect.runQuery",
         "key": "ctrl+enter",
         "mac": "cmd+enter",
+        "when": "editorTextFocus && editorLangId == sql"
+      },
+      {
+        "command": "lakebaseConnect.runAll",
+        "key": "ctrl+shift+enter",
+        "mac": "cmd+shift+enter",
         "when": "editorTextFocus && editorLangId == sql"
       }
     ],
@@ -367,6 +502,36 @@
           ],
           "default": "grid",
           "description": "Where query results are shown. The Lakebase output channel always keeps a text log."
+        },
+        "lakebaseConnect.runWithoutSelection": {
+          "type": "string",
+          "enum": [
+            "statement",
+            "file"
+          ],
+          "enumDescriptions": [
+            "Run the statement under the cursor.",
+            "Run the whole file (the behaviour before 0.5.0)."
+          ],
+          "default": "statement",
+          "markdownDescription": "What **Run Statement or Selection** (Ctrl+Enter / Cmd+Enter) runs when nothing is selected. **Run All** (Ctrl+Shift+Enter / Cmd+Shift+Enter) always runs the whole file."
+        },
+        "lakebaseConnect.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a Run link above each SQL statement, and the file's Lakebase connection on the first line."
+        },
+        "lakebaseConnect.autocomplete": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggest schemas, tables and columns, and show table and column details on hover, from the connected database."
+        },
+        "lakebaseConnect.history.maxEntries": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "How many queries to keep in the query history (stored on this computer, without results). 0 turns history off."
         },
         "lakebaseConnect.databricksCliPath": {
           "type": "string",
@@ -648,6 +813,12 @@
           "name": "Connections",
           "icon": "media/sidebar.svg",
           "contextualTitle": "Lakebase"
+        },
+        {
+          "id": "lakebaseConnect.history",
+          "name": "Query History",
+          "icon": "media/sidebar.svg",
+          "contextualTitle": "Lakebase"
         }
       ],
       "lakebaseResults": [
@@ -664,6 +835,10 @@
       {
         "view": "lakebaseConnect.connections",
         "contents": "No Lakebase connections yet.\n[Add Connection](command:lakebaseConnect.addConnection)\nOn a company network that inspects TLS, set up your corporate certificate first.\n[Set Up Corporate Certificate](command:lakebaseConnect.setUpCertificate)\n[Read the guide](https://github.com/NotSujanSharma/lakebase-connect#readme)"
+      },
+      {
+        "view": "lakebaseConnect.history",
+        "contents": "No queries yet. Queries you run with Ctrl+Enter (Cmd+Enter on macOS) appear here, so you can open or run them again.\nHistory stays on this computer and never includes results."
       }
     ]
   },

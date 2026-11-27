@@ -165,20 +165,27 @@ export async function browseInstance(title: string, service: LakebaseService, dr
   }
 }
 
-export async function pickConnection(store: ConnectionStore, placeHolder: string, preferredId?: string): Promise<ConnectionConfig | undefined> {
+export async function pickConnection(
+  store: ConnectionStore,
+  placeHolder: string,
+  preferredId?: string,
+  note?: (connection: ConnectionConfig) => string | undefined,
+): Promise<ConnectionConfig | undefined> {
   const connections = store.list();
   if (connections.length === 0) {
-    const choice = await vscode.window.showInformationMessage('No Lakebase connections yet.', 'Add Connection');
-    if (choice) {
-      await vscode.commands.executeCommand('lakebaseConnect.addConnection');
-    }
+    // Not awaited: the command should finish now, not when the notification is dismissed.
+    void vscode.window.showInformationMessage('No Lakebase connections yet.', 'Add Connection').then((choice) => {
+      if (choice) {
+        void vscode.commands.executeCommand('lakebaseConnect.addConnection');
+      }
+    });
     return undefined;
   }
   connections.sort((a, b) => Number(b.id === preferredId) - Number(a.id === preferredId) || a.name.localeCompare(b.name));
   const picked = await vscode.window.showQuickPick(
     connections.map((c) => ({
       label: c.name,
-      description: [AUTH_MODE_LABELS[c.authMode], c.id === preferredId ? '(current)' : ''].filter(Boolean).join(' '),
+      description: [AUTH_MODE_LABELS[c.authMode], note?.(c), c.id === preferredId ? '(current)' : ''].filter(Boolean).join(' · '),
       detail: c.lakebaseType === 'provisioned' ? `instance ${c.instanceName ?? '?'}` : (c.endpoint ?? '(no endpoint)'),
       connection: c,
     })),
