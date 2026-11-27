@@ -214,6 +214,16 @@ npm run package      # type-check, bundle and create the .vsix
 
 Press **F5** in VS Code with this folder open to run the extension in a development host.
 
+To release a new version: update `version` in `package.json` and add a `## <version>` section to
+`CHANGELOG.md`, commit, then push a matching tag. The
+[Publish workflow](.github/workflows/publish.yml) runs the tests, publishes to the Marketplace with Trusted
+Publishing (no token stored anywhere) and creates the GitHub release with the same `.vsix`.
+
+```bash
+git tag v0.3.0
+git push origin v0.3.0
+```
+
 Integration tests run against a real Postgres with TLS (a self-signed CA and a 1,800-character
 token-like password) and are skipped unless the `LBC_IT_*` variables are set. On Linux or macOS with
 Postgres server binaries and openssl installed:

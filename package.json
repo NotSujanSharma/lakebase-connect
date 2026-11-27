@@ -461,7 +461,7 @@
     "@types/pg": "^8.23.1",
     "@types/pg-cursor": "^2.7.2",
     "@types/vscode": "1.95.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   }
