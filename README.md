@@ -28,19 +28,39 @@ does not work with your workspace.
 Needs VS Code 1.95 or later. The MCP integration for Copilot needs VS Code 1.101 or later; older
 versions get the same tools as Copilot "language model tools" instead.
 
+![The Lakebase sidebar with a connected database, and query results in the Lakebase Results panel](docs/images/sidebar-and-results.png)
+
 ## Quick start
 
-1. Command Palette → **Lakebase: Add Connection**. Give it a name, pick a sign-in mode, and fill in only
-   what that mode asks for. The wizard signs in, shows who you are signed in as, and lets you **browse**
-   Lakebase projects → branches → endpoints (or type the endpoint resource name).
-2. At the end it tests the connection. Click **Connect**.
-3. **Lakebase: New SQL File**, write SQL, press **Ctrl+Enter**. Select text first to run only that part.
+1. Click the **Lakebase** icon in the activity bar, then **Add Connection**. The form shows only the fields
+   your sign-in mode needs. Use **Browse…** to pick a Lakebase project → branch → endpoint from your
+   workspace, and **Test Connection** to check sign-in, credential and Postgres in one go.
+2. Click **Save & Connect**. The connection opens in the sidebar: databases → schemas → tables → columns.
+3. Click **New SQL File** (or right-click a table → **New Query for This Table**), write SQL and press
+   **Ctrl+Enter** (**Cmd+Enter** on macOS). Select text first to run only that part. Results appear in
+   the **Lakebase Results** panel.
 
 On a company network that inspects TLS (you need a corporate `.crt` file for your scripts), run
 **Lakebase: Set Up Corporate Certificate** first. See [Corporate networks](#corporate-networks-tls-inspection).
 
 The status bar shows `Lakebase: <connection> / <database>`. Click it for Select Database, Disconnect,
-Diagnostics and more. Hover it to see who you are signed in as.
+Diagnostics and more. Hover it, or a connection in the sidebar, to see who you are signed in as.
+
+## The sidebar and results panel
+
+- **Connections**: each saved connection with its sign-in mode. The connected one shows its databases
+  (the one the editor uses is marked *current*), then schemas, tables and views, and columns with their
+  types and primary keys. Everything loads when you expand it.
+- Buttons on each item: **Connect**, **Disconnect** and **New SQL File** on connections; **Use This
+  Database** on databases; **Preview Rows** on tables (the first 100 rows, read-only). Right-click for
+  **Edit**, **Delete**, **Show Diagnostics**, **Copy Fresh Token**, **New Query for This Table** and
+  **Copy Name** (quoted when needed).
+- **Lakebase Results** (bottom panel): one tab per statement, sortable columns (click a header), NULLs shown
+  clearly, the row count and time, **Copy as CSV**, a **Cancel** button while a query runs, and Postgres
+  errors with the position marked. The **Lakebase** output channel keeps a text log of every run; set
+  `lakebaseConnect.resultsView` to `outputChannel` if you prefer text tables only.
+
+![The connection form](docs/images/connection-form.png)
 
 ## Sign-in modes
 
@@ -76,7 +96,7 @@ Notes per mode:
     with those values. This avoids a profile meant for an SPN quietly falling back to your personal
     `azure-cli` login.
   - Environment variables such as `DATABRICKS_TOKEN`, `DATABRICKS_HOST` and `DATABRICKS_AUTH_TYPE` can
-    override a profile. The wizard warns about them and **Show Diagnostics** lists them (names only).
+    override a profile. The connection form warns about them and **Show Diagnostics** lists them (names only).
 
 After every sign-in the extension calls the Databricks SCIM `Me` API and shows **who you are really
 signed in as**. If a service-principal connection turns out to be signed in as a person (or the other
@@ -86,7 +106,7 @@ way round), you get a warning.
 
 | Command | What it does |
 | --- | --- |
-| Lakebase: Add / Edit / Delete Connection | Manage saved connections. Delete also removes the secret. |
+| Lakebase: Add / Edit / Delete Connection | Open the connection form, or delete a connection (and its secret). |
 | Lakebase: Connect / Disconnect | Open or close the editor's Postgres session. |
 | Lakebase: Select Database | List databases and switch. |
 | Lakebase: New SQL File | Open an untitled SQL editor. |
@@ -115,6 +135,7 @@ How queries run:
 | --- | --- | --- |
 | `lakebaseConnect.maxRows` | 500 | Rows shown per result. |
 | `lakebaseConnect.queryTimeoutSeconds` | 300 | `statement_timeout` for editor queries (0 = none). |
+| `lakebaseConnect.resultsView` | `grid` | `grid` (Lakebase Results panel) or `outputChannel` (text only). |
 | `lakebaseConnect.databricksCliPath` | `databricks` | For mode E. Machine setting. |
 | `lakebaseConnect.tls.caFile` | | Your company's root certificate (`.crt`/`.pem`/`.cer`, PEM or DER). Used for Databricks, Microsoft sign-in and Postgres. Machine setting. |
 | `lakebaseConnect.tls.useSystemCertificates` | true | Also trust the certificates installed on this computer (needs VS Code with Node 22.15+). |
@@ -190,7 +211,7 @@ Tools: `list_connections`, `get_active_connection`, `list_databases`, `list_sche
 Safety rules:
 
 - AI can use only the connections in `lakebaseConnect.mcp.allowedConnections` (empty by default). The Add
-  Connection wizard asks, and when Copilot asks for a connection that is not allowed you get a prompt.
+  Connection form has a checkbox for it, and when Copilot asks for a connection that is not allowed you get a prompt.
   Keep production connections out unless you really need them.
 - Every AI query runs in `BEGIN READ ONLY` with `statement_timeout`, one statement per call, with a row
   limit and a result size cap. Transaction control and `SET` are refused.
@@ -234,11 +255,13 @@ source /tmp/lbc-pg.env && npm test
 scripts/test-postgres.sh /tmp/lbc-pg stop
 ```
 
-Code map: `src/extension.ts` (activation), `src/commands.ts` (commands), `src/wizard.ts` (Add/Edit),
-`src/auth/` (one file per sign-in mode), `src/databricksApi.ts` (REST calls), `src/lakebase.ts`
-(credential cache and refresh), `src/service.ts` (ties sign-in, credentials and pools together),
-`src/session.ts` and `src/db.ts` (Postgres), `src/results.ts` (output), `src/diagnostics.ts`,
-`src/errors.ts` (plain-language errors), `src/ai/` (MCP server and tools).
+Code map: `src/extension.ts` (activation), `src/commands.ts` (commands), `src/views/` (sidebar tree, results
+grid, connection form; their browser code is in `media/`), `src/formModel.ts` (form rules), `src/pickers.ts`
+(Browse and connection pickers), `src/auth/` (one file per sign-in mode), `src/databricksApi.ts` (REST
+calls), `src/lakebase.ts` (credential cache and refresh), `src/service.ts` (ties sign-in, credentials and
+pools together), `src/session.ts` and `src/db.ts` (Postgres), `src/catalog.ts` (schema queries),
+`src/results.ts` (output), `src/diagnostics.ts`, `src/errors.ts` (plain-language errors), `src/ai/` (MCP
+server and tools).
 
 API details this build relies on, and where they were checked:
 

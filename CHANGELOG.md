@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- **Sidebar**: a Lakebase view in the activity bar with your connections, their sign-in mode and status,
+  and buttons to add, connect, disconnect, edit, delete and diagnose them.
+- **Schema browser**: expand a connected connection into databases, schemas, tables and views, and
+  columns (types, primary keys, not null). Preview a table's first 100 rows, start a query for it, or copy
+  its name.
+- **Results grid**: query results now appear in a Lakebase Results panel, with a tab per statement,
+  sortable columns, Copy as CSV, a Cancel button and clearer errors. The text log stays in the Lakebase
+  output channel (setting `lakebaseConnect.resultsView`).
+- **Connection form**: adding or editing a connection opens a form instead of a series of prompts, with
+  Browse for the endpoint, Test Connection with the result shown inline, and Save & Connect.
+
 ## 0.3.0
 
 - Releases are now published to the VS Code Marketplace and GitHub automatically when a version tag is

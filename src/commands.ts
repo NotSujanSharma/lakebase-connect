@@ -3,20 +3,24 @@ import * as vscode from 'vscode';
 import { AiRegistration } from './ai/register';
 import { AiContext } from './ai/tools';
 import { isConnectionAllowed } from './ai/guard';
+import { qualifiedName, quoteIdent } from './catalog';
 import { setUpCorporateCertificate } from './certificateSetup';
 import { AUTH_MODE_LABELS, ConnectionConfig, ConnectionStore } from './connections';
-import { openClient } from './db';
+import { executeOne } from './db';
 import { runCertificateChecks, runDiagnostics } from './diagnostics';
 import { explainError, formatFriendly } from './errors';
 import { Log } from './log';
 import { pgpassPath, writePgpassEntry } from './pgpass';
-import { formatPgError, formatStatementResult, isPgError, StatementResult, toCsv } from './results';
+import { pickConnection } from './pickers';
+import { formatPgError, formatStatementResult, isPgError, StatementResult, toCsv, toStatementView } from './results';
 import { LakebaseService } from './service';
 import { ActiveSession } from './session';
 import { readSettings, setAllowedConnections } from './settings';
 import { StatusBar } from './statusBar';
 import { buildSsl } from './tls';
-import { addConnectionWizard, editConnectionWizard, pickConnection, WizardDeps } from './wizard';
+import { FormDeps, openConnectionForm } from './views/connectionForm';
+import { ConnectionsTree, TreeNode } from './views/connectionsTree';
+import { ResultsState, ResultsView } from './views/resultsView';
 
 const RULE = '─'.repeat(72);
 
@@ -27,7 +31,10 @@ function progress<T>(title: string, task: (p: vscode.Progress<{ message?: string
 /** Owns the editor session and implements every Lakebase command. */
 export class Controller implements vscode.Disposable {
   private active?: ActiveSession;
+  /** Every statement result of the last run, in order (also what the grid shows). */
   private lastResults: StatementResult[] = [];
+  private tree?: ConnectionsTree;
+  private results?: ResultsView;
   private readonly pgpassConnections = new Set<string>();
   private readonly notAllowedNotified = new Set<string>();
   private ai?: AiRegistration;
@@ -48,21 +55,31 @@ export class Controller implements vscode.Disposable {
     this.ai = ai;
   }
 
+  attachViews(tree: ConnectionsTree, results: ResultsView): void {
+    this.tree = tree;
+    this.results = results;
+  }
+
   register(): void {
     const commands: Record<string, (...args: unknown[]) => unknown> = {
       'lakebaseConnect.addConnection': () => this.addConnection(),
-      'lakebaseConnect.editConnection': () => this.editConnection(),
-      'lakebaseConnect.deleteConnection': () => this.deleteConnection(),
-      'lakebaseConnect.connect': () => this.connect(),
+      'lakebaseConnect.editConnection': (target) => this.editConnection(target),
+      'lakebaseConnect.deleteConnection': (target) => this.deleteConnection(target),
+      'lakebaseConnect.connect': (target) => this.connect(this.resolveConnection(target)),
       'lakebaseConnect.selectDatabase': () => this.selectDatabase(),
       'lakebaseConnect.newSqlFile': () => this.newSqlFile(),
       'lakebaseConnect.runQuery': () => this.runQuery(),
       'lakebaseConnect.cancelQuery': () => this.cancelQuery(),
       'lakebaseConnect.disconnect': () => this.disconnect(),
-      'lakebaseConnect.showDiagnostics': (connectionId) => this.showDiagnostics(connectionId),
+      'lakebaseConnect.showDiagnostics': (target) => this.showDiagnostics(target),
       'lakebaseConnect.setUpCertificate': () => this.setUpCertificate(),
-      'lakebaseConnect.copyFreshToken': () => this.copyFreshToken(),
-      'lakebaseConnect.writePgpass': () => this.writePgpass(),
+      'lakebaseConnect.copyFreshToken': (target) => this.copyFreshToken(target),
+      'lakebaseConnect.writePgpass': (target) => this.writePgpass(target),
+      'lakebaseConnect.refreshConnections': () => this.tree?.refresh(),
+      'lakebaseConnect.useDatabase': (node) => this.useDatabase(node as TreeNode),
+      'lakebaseConnect.previewTable': (node) => this.previewTable(node as TreeNode),
+      'lakebaseConnect.newQueryForTable': (node) => this.newQueryForTable(node as TreeNode),
+      'lakebaseConnect.copyName': (node) => this.copyName(node as TreeNode),
       'lakebaseConnect.copyResultCsv': () => this.copyResultCsv(),
       'lakebaseConnect.manageAiAccess': () => this.manageAiAccess(),
       'lakebaseConnect.showMcpStatus': () => this.showMcpStatus(),
@@ -75,7 +92,11 @@ export class Controller implements vscode.Disposable {
           void this.service.closePools();
           this.log.info('Certificate settings changed; new connections will use them.');
         }
+        if (e.affectsConfiguration('lakebaseConnect.mcp.allowedConnections')) {
+          this.tree?.refresh();
+        }
       }),
+      this.store.onDidChange(() => this.tree?.refresh()),
     );
     for (const [id, handler] of Object.entries(commands)) {
       this.context.subscriptions.push(
@@ -92,16 +113,40 @@ export class Controller implements vscode.Disposable {
 
   // ---- shared helpers -------------------------------------------------------------
 
-  private wizardDeps(): WizardDeps {
+  private formDeps(): FormDeps {
     return {
+      extensionUri: this.context.extensionUri,
       store: this.store,
       service: this.service,
-      log: (line) => this.log.info(line),
       env: process.env,
+      log: (line) => this.log.info(line),
       mcpEnabled: () => readSettings().mcpEnabled,
       isAiAllowed: (name) => isConnectionAllowed(name, readSettings().ai.allowedConnections),
       setAiAllowed: (name, allowed, previousName) => this.setAiAllowed(name, allowed, previousName),
+      onSaved: (connection, options) => this.afterSave(connection, options),
     };
+  }
+
+  /** A command's target: a connection id, a sidebar item, or a connection object. */
+  private resolveConnection(target: unknown): ConnectionConfig | undefined {
+    if (typeof target === 'string') {
+      return this.store.get(target);
+    }
+    if (target && typeof target === 'object') {
+      if ('connectionId' in target) {
+        return this.store.get(String((target as { connectionId: unknown }).connectionId));
+      }
+      if ('id' in target && 'authMode' in target) {
+        return this.store.get((target as ConnectionConfig).id) ?? (target as ConnectionConfig);
+      }
+    }
+    return undefined;
+  }
+
+  /** Status bar, context keys and sidebar after connecting, disconnecting or switching database. */
+  private sessionChanged(): void {
+    this.updateStatus();
+    this.tree?.refresh();
   }
 
   async setAiAllowed(name: string, allowed: boolean, previousName?: string): Promise<void> {
@@ -134,7 +179,7 @@ export class Controller implements vscode.Disposable {
       } else if (choice === 'Show Diagnostics' && connection) {
         await vscode.commands.executeCommand('lakebaseConnect.showDiagnostics', connection.id);
       } else if (choice === 'Edit Connection') {
-        await vscode.commands.executeCommand('lakebaseConnect.editConnection');
+        await vscode.commands.executeCommand('lakebaseConnect.editConnection', connection?.id);
       } else if (choice === 'Show Log') {
         this.log.show(false);
       }
@@ -162,70 +207,36 @@ export class Controller implements vscode.Disposable {
 
   // ---- connections ---------------------------------------------------------------
 
-  private async addConnection(): Promise<void> {
-    const saved = await addConnectionWizard(this.wizardDeps());
-    if (saved) {
-      await this.testConnection(saved);
+  private addConnection(): void {
+    openConnectionForm(this.formDeps());
+  }
+
+  private async editConnection(target?: unknown): Promise<void> {
+    const connection = this.resolveConnection(target) ?? (await pickConnection(this.store, 'Edit which connection?', this.active?.connection.id));
+    if (connection) {
+      openConnectionForm(this.formDeps(), connection);
     }
   }
 
-  private async testConnection(connection: ConnectionConfig): Promise<void> {
-    try {
-      const result = await progress(`Testing "${connection.name}"…`, async (p) => {
-        p.report({ message: 'Signing in…' });
-        const signIn = await this.service.signIn(connection, true);
-        p.report({ message: 'Connecting to Postgres…' });
-        const client = await openClient(await this.service.pgTarget(connection, connection.database));
-        try {
-          const res = await client.query<{ current_user: string }>('SELECT current_user');
-          return { signIn, pgUser: res.rows[0].current_user };
-        } finally {
-          await client.end().catch(() => undefined);
-        }
-      });
-      const who = result.signIn.identity?.userName ?? result.signIn.username;
-      this.log.info(`Test of "${connection.name}" succeeded: signed in as ${who}, Postgres user ${result.pgUser}.`);
-      if (result.signIn.warning) {
-        this.log.info(`!!! ${result.signIn.warning}`);
-      }
-      const message = `"${connection.name}" works. Signed in as ${who}; Postgres user ${result.pgUser}.${result.signIn.warning ? ` Warning: ${result.signIn.warning}` : ''}`;
-      const choice = result.signIn.warning
-        ? await vscode.window.showWarningMessage(message, 'Connect')
-        : await vscode.window.showInformationMessage(message, 'Connect');
-      if (choice === 'Connect') {
-        await this.connect(connection);
-      }
-    } catch (err) {
-      this.showError(`Test of "${connection.name}" failed`, err, connection);
-    }
-  }
-
-  private async editConnection(): Promise<void> {
-    const original = await pickConnection(this.store, 'Edit which connection?', this.active?.connection.id);
-    if (!original) {
-      return;
-    }
-    const result = await editConnectionWizard(this.wizardDeps(), original);
-    if (!result) {
-      return;
-    }
-    await this.store.update(result.connection, result.secret);
-    const wasActive = this.active?.connection.id === original.id;
-    if (wasActive) {
+  private async afterSave(connection: ConnectionConfig, options: { connect: boolean; previous?: ConnectionConfig }): Promise<void> {
+    if (options.previous && this.active?.connection.id === options.previous.id) {
+      // The settings of the open connection changed: reconnect with the new ones.
       await this.disconnect(true);
+      await this.connect(connection);
+      return;
     }
-    await this.service.forget(original.id);
-    const updated = this.store.get(original.id)!;
-    this.log.info(`Updated connection "${updated.name}".`);
-    if (wasActive) {
-      await this.connect(updated);
-    } else {
-      await this.testConnection(updated);
+    if (options.connect) {
+      await this.connect(connection);
+      return;
+    }
+    const choice = await vscode.window.showInformationMessage(`Saved "${connection.name}".`, 'Connect');
+    if (choice) {
+      await this.connect(connection);
     }
   }
 
-  private async deleteConnection(): Promise<void> {
-    const connection = await pickConnection(this.store, 'Delete which connection?');
+  private async deleteConnection(target?: unknown): Promise<void> {
+    const connection = this.resolveConnection(target) ?? (await pickConnection(this.store, 'Delete which connection?'));
     if (!connection) {
       return;
     }
@@ -273,7 +284,7 @@ export class Controller implements vscode.Disposable {
         return { session: s, warning: signIn.warning };
       });
       this.active = session;
-      this.updateStatus();
+      this.sessionChanged();
       const who = session.identity?.userName ?? session.username;
       this.log.info(`Connected to "${connection.name}" / ${session.database} as ${who} (Postgres user ${session.username}).`);
       if (warning) {
@@ -318,7 +329,7 @@ export class Controller implements vscode.Disposable {
     }
     try {
       await progress(`Switching to ${picked.label}…`, () => session.useDatabase(picked.label));
-      this.updateStatus();
+      this.sessionChanged();
       this.log.info(`Now using database ${picked.label} on "${session.connection.name}".`);
     } catch (err) {
       this.showError(`Could not switch to ${picked.label}`, err, session.connection);
@@ -332,6 +343,17 @@ export class Controller implements vscode.Disposable {
       content: `${header}-- Run with Ctrl+Enter (Cmd+Enter on macOS). Select text to run only that part.\n\nSELECT current_user, current_database(), version();\n`,
     });
     await vscode.window.showTextDocument(doc);
+  }
+
+  /** True when results go to the Lakebase Results grid (otherwise only the text output). */
+  private useGrid(): boolean {
+    return !!this.results && readSettings().resultsView === 'grid';
+  }
+
+  private showInGrid(state: ResultsState): void {
+    if (this.useGrid()) {
+      this.results!.setState(state);
+    }
   }
 
   private async runQuery(): Promise<void> {
@@ -355,14 +377,21 @@ export class Controller implements vscode.Disposable {
       return;
     }
     const settings = readSettings();
+    const title = `${session.connection.name} / ${session.database}`;
+    const subtitle = `as ${session.username} · ${new Date().toLocaleTimeString()}`;
     this.log.line('');
     this.log.line(RULE);
     this.log.line(`▶ [${new Date().toLocaleTimeString()}] ${session.connection.name} / ${session.database} (as ${session.username})`);
     this.log.line(sql.length > 4000 ? `${sql.slice(0, 4000)}\n…` : sql.trimEnd());
     this.log.line(RULE);
-    this.log.show(true);
-    this.updateStatus(true);
     const started = Date.now();
+    if (this.useGrid()) {
+      this.showInGrid({ status: 'running', title, subtitle, startedAt: started, cancellable: true });
+      void this.results!.reveal();
+    } else {
+      this.log.show(true);
+    }
+    this.updateStatus(true);
     try {
       const results = await session.run(sql, settings.maxRows, settings.queryTimeoutSeconds);
       const elapsed = Date.now() - started;
@@ -377,30 +406,141 @@ export class Controller implements vscode.Disposable {
         this.log.line('(nothing to run: only comments)');
       }
       this.log.line(`✓ Done in ${elapsed} ms`);
-      if (results.some((r) => r.fields.length > 0)) {
-        this.lastResults = results;
+      this.lastResults = results;
+      this.showInGrid({ status: 'done', title, subtitle, elapsedMs: elapsed, statements: results.map(toStatementView) });
+      if (results.some((r) => ['CREATE', 'DROP', 'ALTER', 'COMMENT'].includes(r.command))) {
+        // The schema changed; the sidebar reloads what is expanded.
+        this.tree?.refresh();
       }
     } catch (err) {
       const elapsed = Date.now() - started;
+      let text: string;
+      let hint: string | undefined;
       if (isPgError(err)) {
-        this.log.line(formatPgError(err, sql));
+        text = formatPgError(err, sql);
         if (err.code === '57014') {
-          this.log.line(/statement timeout/i.test(err.message) ? `(lakebaseConnect.queryTimeoutSeconds is ${settings.queryTimeoutSeconds} s)` : '(cancelled)');
-        }
-        if (err.code === '25P02') {
-          this.log.line('(An earlier statement failed inside an open transaction. Run ROLLBACK to continue.)');
+          hint = /statement timeout/i.test(err.message) ? `Stopped by the query timeout (lakebaseConnect.queryTimeoutSeconds is ${settings.queryTimeoutSeconds} s).` : 'The query was cancelled.';
+        } else if (err.code === '25P02') {
+          hint = 'An earlier statement failed inside an open transaction. Run ROLLBACK to continue.';
         }
       } else {
         const friendly = explainError(err, session.connection.authMode);
-        this.log.line(`✗ ${friendly.message}`);
-        if (friendly.hint) {
-          this.log.line(`  What to try: ${friendly.hint}`);
-        }
-        this.log.line(`  Details: ${friendly.detail}`);
+        text = friendly.message;
+        hint = [friendly.hint, `Details: ${friendly.detail}`].filter(Boolean).join('\n');
+      }
+      this.log.line(text);
+      if (hint) {
+        this.log.line(hint);
       }
       this.log.line(`✗ Failed after ${elapsed} ms`);
+      this.showInGrid({ status: 'error', title, subtitle, elapsedMs: elapsed, error: text, hint });
     } finally {
       this.updateStatus(false);
+    }
+  }
+
+  // ---- sidebar actions -------------------------------------------------------------
+
+  private async useDatabase(node: TreeNode): Promise<void> {
+    const session = this.active;
+    if (node?.kind !== 'database' || !session || session.connection.id !== node.connectionId || session.database === node.database) {
+      return;
+    }
+    try {
+      await progress(`Switching to ${node.database}…`, () => session.useDatabase(node.database));
+      this.sessionChanged();
+      this.log.info(`Now using database ${node.database} on "${session.connection.name}".`);
+    } catch (err) {
+      this.showError(`Could not switch to ${node.database}`, err, session.connection);
+    }
+  }
+
+  /** SELECT * … LIMIT 100 in a read-only transaction on the table's own database, shown in the grid. */
+  private async previewTable(node: TreeNode): Promise<void> {
+    if (node?.kind !== 'table') {
+      return;
+    }
+    const connection = this.store.get(node.connectionId);
+    if (!connection) {
+      return;
+    }
+    const settings = readSettings();
+    const limit = Math.min(100, settings.maxRows);
+    const sql = `SELECT * FROM ${qualifiedName(node.schema, node.table)} LIMIT ${limit}`;
+    const title = `${connection.name} / ${node.database}`;
+    const subtitle = `${node.schema}.${node.table} · first ${limit} rows`;
+    const started = Date.now();
+    this.log.info(`Preview: ${sql} on ${title}`);
+    if (this.useGrid()) {
+      this.showInGrid({ status: 'running', title, subtitle, startedAt: started, cancellable: false });
+      void this.results!.reveal();
+    } else {
+      this.log.show(true);
+    }
+    try {
+      const pool = await this.service.pool(connection, node.database);
+      const client = await pool.connect();
+      let result: StatementResult;
+      try {
+        await client.query('BEGIN READ ONLY');
+        await client.query(`SET LOCAL statement_timeout = ${Math.max(0, Math.round(settings.queryTimeoutSeconds * 1000))}`);
+        result = await executeOne(client, sql, limit);
+      } finally {
+        await client.query('ROLLBACK').catch(() => undefined);
+        client.release();
+      }
+      this.lastResults = [result];
+      this.log.line(formatStatementResult(result));
+      this.showInGrid({ status: 'done', title, subtitle, elapsedMs: Date.now() - started, statements: [toStatementView(result)] });
+    } catch (err) {
+      const friendly = explainError(err, connection.authMode);
+      const text = isPgError(err) ? formatPgError(err, sql) : friendly.message;
+      this.log.line(text);
+      this.showInGrid({ status: 'error', title, subtitle, elapsedMs: Date.now() - started, error: text, hint: isPgError(err) ? undefined : friendly.hint });
+    }
+  }
+
+  private async newQueryForTable(node: TreeNode): Promise<void> {
+    if (node?.kind !== 'table') {
+      return;
+    }
+    const connection = this.store.get(node.connectionId);
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'sql',
+      content: `-- Lakebase: ${connection?.name ?? ''} / ${node.database}\nSELECT *\nFROM ${qualifiedName(node.schema, node.table)}\nLIMIT 100;\n`,
+    });
+    await vscode.window.showTextDocument(doc);
+    const session = this.active;
+    if (session && session.connection.id === node.connectionId && session.database !== node.database) {
+      const choice = await vscode.window.showInformationMessage(
+        `This table is in the database "${node.database}", but the editor runs queries on "${session.database}".`,
+        `Use ${node.database}`,
+      );
+      if (choice) {
+        await this.useDatabase({ kind: 'database', connectionId: node.connectionId, database: node.database });
+      }
+    }
+  }
+
+  private async copyName(node: TreeNode): Promise<void> {
+    let name: string | undefined;
+    switch (node?.kind) {
+      case 'database':
+        name = node.database;
+        break;
+      case 'schema':
+        name = quoteIdent(node.schema);
+        break;
+      case 'table':
+        name = qualifiedName(node.schema, node.table);
+        break;
+      case 'column':
+        name = quoteIdent(node.column.name);
+        break;
+    }
+    if (name) {
+      await vscode.env.clipboard.writeText(name);
+      vscode.window.setStatusBarMessage(`$(check) Copied ${name}`, 3000);
     }
   }
 
@@ -431,16 +571,15 @@ export class Controller implements vscode.Disposable {
       this.log.info('The pgpass entry will no longer be refreshed.');
     }
     await this.service.forget(session.connection.id);
-    this.updateStatus();
+    this.sessionChanged();
     this.log.info(`Disconnected from "${session.connection.name}".`);
   }
 
   // ---- diagnostics and helpers -------------------------------------------------------
 
-  private async showDiagnostics(connectionId?: unknown): Promise<void> {
+  private async showDiagnostics(target?: unknown): Promise<void> {
     const connection =
-      (typeof connectionId === 'string' ? this.store.get(connectionId) : undefined) ??
-      (await pickConnection(this.store, 'Run diagnostics for which connection?', this.active?.connection.id));
+      this.resolveConnection(target) ?? (await pickConnection(this.store, 'Run diagnostics for which connection?', this.active?.connection.id));
     if (!connection) {
       return;
     }
@@ -501,8 +640,8 @@ export class Controller implements vscode.Disposable {
     return pickConnection(this.store, placeHolder, this.active?.connection.id);
   }
 
-  private async copyFreshToken(): Promise<void> {
-    const connection = await this.pickForHelper('Copy a Lakebase token for which connection?');
+  private async copyFreshToken(target?: unknown): Promise<void> {
+    const connection = this.resolveConnection(target) ?? (await this.pickForHelper('Copy a Lakebase token for which connection?'));
     if (!connection) {
       return;
     }
@@ -539,8 +678,8 @@ export class Controller implements vscode.Disposable {
     return file;
   }
 
-  private async writePgpass(): Promise<void> {
-    const connection = await this.pickForHelper('Write a pgpass entry for which connection?');
+  private async writePgpass(target?: unknown): Promise<void> {
+    const connection = this.resolveConnection(target) ?? (await this.pickForHelper('Write a pgpass entry for which connection?'));
     if (!connection) {
       return;
     }
@@ -569,6 +708,16 @@ export class Controller implements vscode.Disposable {
     } catch (err) {
       this.showError('Could not write the pgpass entry', err, connection);
     }
+  }
+
+  /** Copy one statement's rows from the grid. */
+  async copyResultCsvAt(index: number): Promise<void> {
+    const result = this.lastResults[index];
+    if (!result || result.fields.length === 0) {
+      return;
+    }
+    await vscode.env.clipboard.writeText(toCsv(result.fields, result.rows));
+    vscode.window.setStatusBarMessage(`$(check) Copied ${result.rows.length} rows as CSV${result.truncated ? ' (only the rows fetched)' : ''}`, 4000);
   }
 
   private async copyResultCsv(): Promise<void> {

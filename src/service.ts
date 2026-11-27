@@ -82,7 +82,7 @@ export class LakebaseService {
   readonly credentials: LakebaseCredentials;
   private readonly runtimes = new Map<string, Runtime>();
   private readonly pools = new Map<string, Pool>();
-  /** Secrets typed into the Add/Edit wizard before the connection is saved. */
+  /** Secrets typed into the connection form before the connection is saved. */
   private readonly draftSecrets = new Map<string, string>();
   private readonly env: NodeJS.ProcessEnv;
   private readonly homeDir: string;
@@ -257,7 +257,7 @@ export class LakebaseService {
     await Promise.all(pools.map((p) => p.end().catch(() => undefined)));
   }
 
-  /** Lets the wizard sign in with a connection that is not saved yet. */
+  /** Lets the connection form sign in with a connection that is not saved yet. */
   setDraftSecret(draftId: string, secret: string | undefined): void {
     this.runtimes.delete(draftId);
     this.credentials.forget(draftId);

@@ -181,3 +181,26 @@ export function formatPgError(err: PgErrorLike, sql: string): string {
   }
   return lines.join('\n');
 }
+
+/** A statement result shaped for the results grid webview (plain JSON). */
+export interface StatementView {
+  command: string;
+  summary: string;
+  rowCount: number | null;
+  truncated: boolean;
+  columns: Array<{ name: string; type: string; numeric: boolean }>;
+  rows: unknown[][];
+}
+
+export function toStatementView(result: StatementResult): StatementView {
+  return {
+    command: result.command || 'OK',
+    summary: result.fields.length
+      ? `${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'}`
+      : commandSummary(result),
+    rowCount: result.rowCount,
+    truncated: result.truncated,
+    columns: result.fields.map((f) => ({ name: f.name, type: typeName(f.dataTypeID), numeric: NUMERIC_OIDS.has(f.dataTypeID) })),
+    rows: result.rows.map((row) => row.map((v) => (v === undefined ? null : typeof v === 'object' && v !== null ? formatValue(v) : v))),
+  };
+}

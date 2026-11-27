@@ -7,6 +7,7 @@ export const SECTION = 'lakebaseConnect';
 export interface Settings {
   maxRows: number;
   queryTimeoutSeconds: number;
+  resultsView: 'grid' | 'outputChannel';
   databricksCliPath: string;
   tls: TlsSettings;
   mcpEnabled: boolean;
@@ -18,6 +19,7 @@ export function readSettings(): Settings {
   return {
     maxRows: Math.max(1, c.get<number>('maxRows', 500)),
     queryTimeoutSeconds: Math.max(0, c.get<number>('queryTimeoutSeconds', 300)),
+    resultsView: c.get<string>('resultsView', 'grid') === 'outputChannel' ? 'outputChannel' : 'grid',
     databricksCliPath: c.get<string>('databricksCliPath', 'databricks') || 'databricks',
     tls: {
       caFile: c.get<string>('tls.caFile', ''),

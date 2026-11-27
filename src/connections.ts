@@ -41,6 +41,15 @@ export const AUTH_MODE_LABELS: Record<AuthMode, string> = {
   'databricks-cli': 'Databricks CLI profile',
 };
 
+/** Short labels for lists and the sidebar. */
+export const AUTH_MODE_SHORT: Record<AuthMode, string> = {
+  'azure-spn': 'Azure SPN',
+  'databricks-m2m': 'Databricks SPN',
+  'vscode-microsoft': 'Microsoft account',
+  'azure-cli': 'Azure CLI',
+  'databricks-cli': 'CLI profile',
+};
+
 /** Modes that need a secret in SecretStorage. */
 export function modeNeedsSecret(mode: AuthMode): boolean {
   return mode === 'azure-spn' || mode === 'databricks-m2m';

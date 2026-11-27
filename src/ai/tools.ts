@@ -5,7 +5,8 @@ import { executeOne, TEXT_TYPES } from '../db';
 import { errorText, explainError } from '../errors';
 import { commandSummary, StatementResult, typeName } from '../results';
 import { LakebaseService } from '../service';
-import { ActiveSession, isPgAuthFailure, LIST_DATABASES_SQL } from '../session';
+import { LIST_DATABASES_SQL, LIST_SCHEMAS_SQL, LIST_TABLES_SQL, MAX_TABLES } from '../catalog';
+import { ActiveSession, isPgAuthFailure } from '../session';
 import { checkAiSql, isConnectionAllowed } from './guard';
 
 export type ToolSource = 'MCP' | 'Copilot tool';
@@ -278,15 +279,7 @@ export const TOOLS: ToolDefinition[] = [
     run: async (args, ctx, source) => {
       const target = resolveTarget(ctx, args);
       ctx.log(`[${source}] list_schemas on ${target.connection.name}/${target.database}`);
-      const rows = await readOnlyQuery<{ schema_name: string; owner: string }>(
-        ctx,
-        target,
-        `SELECT n.nspname AS schema_name, pg_get_userbyid(n.nspowner) AS owner
-           FROM pg_namespace n
-          WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-          ORDER BY 1`,
-      );
-      return rows;
+      return readOnlyQuery<{ schema_name: string; owner: string }>(ctx, target, LIST_SCHEMAS_SQL);
     },
   },
   {
@@ -303,22 +296,8 @@ export const TOOLS: ToolDefinition[] = [
       const target = resolveTarget(ctx, args);
       const schema = typeof args.schema === 'string' && args.schema.trim() ? args.schema.trim() : null;
       ctx.log(`[${source}] list_tables on ${target.connection.name}/${target.database}${schema ? ` (schema ${schema})` : ''}`);
-      const rows = await readOnlyQuery(
-        ctx,
-        target,
-        `SELECT n.nspname AS schema, c.relname AS name,
-                CASE c.relkind WHEN 'r' THEN 'table' WHEN 'p' THEN 'partitioned table' WHEN 'v' THEN 'view'
-                               WHEN 'm' THEN 'materialized view' WHEN 'f' THEN 'foreign table' END AS type,
-                c.reltuples::bigint AS estimated_rows
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-            AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
-            AND ($1::text IS NULL OR n.nspname = $1)
-          ORDER BY 1, 2
-          LIMIT 1000`,
-        [schema],
-      );
-      return { tables: rows, ...(rows.length === 1000 ? { note: 'Only the first 1000 are listed. Pass a schema to narrow it down.' } : {}) };
+      const rows = await readOnlyQuery(ctx, target, LIST_TABLES_SQL, [schema]);
+      return { tables: rows, ...(rows.length === MAX_TABLES ? { note: `Only the first ${MAX_TABLES} are listed. Pass a schema to narrow it down.` } : {}) };
     },
   },
   {

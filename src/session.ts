@@ -1,6 +1,7 @@
 import type { Client } from 'pg';
 import { ConnectionConfig } from './connections';
 import { Identity } from './databricksApi';
+import { LIST_DATABASES_SQL } from './catalog';
 import { backendPid, execute, openClient } from './db';
 import { StatementResult } from './results';
 import { LakebaseService } from './service';
@@ -155,4 +156,3 @@ export class ActiveSession {
   }
 }
 
-export const LIST_DATABASES_SQL = 'SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname';

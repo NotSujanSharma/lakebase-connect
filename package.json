@@ -2,7 +2,7 @@
   "name": "lakebase-connect",
   "displayName": "Lakebase Connect",
   "description": "Connect to Databricks Lakebase (managed Postgres) with automatic short-lived credentials, run SQL from the editor, and let Copilot query it safely. Unofficial, not affiliated with Databricks.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "publisher": "notsujansharma",
   "license": "MIT",
@@ -52,17 +52,20 @@
       {
         "command": "lakebaseConnect.addConnection",
         "title": "Add Connection",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(add)"
       },
       {
         "command": "lakebaseConnect.editConnection",
         "title": "Edit Connection",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(edit)"
       },
       {
         "command": "lakebaseConnect.deleteConnection",
         "title": "Delete Connection",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(trash)"
       },
       {
         "command": "lakebaseConnect.connect",
@@ -78,7 +81,8 @@
       {
         "command": "lakebaseConnect.newSqlFile",
         "title": "New SQL File",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(new-file)"
       },
       {
         "command": "lakebaseConnect.runQuery",
@@ -95,22 +99,26 @@
       {
         "command": "lakebaseConnect.disconnect",
         "title": "Disconnect",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(debug-disconnect)"
       },
       {
         "command": "lakebaseConnect.showDiagnostics",
         "title": "Show Diagnostics",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(pulse)"
       },
       {
         "command": "lakebaseConnect.setUpCertificate",
         "title": "Set Up Corporate Certificate",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(shield)"
       },
       {
         "command": "lakebaseConnect.copyFreshToken",
         "title": "Copy Fresh Token",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(key)"
       },
       {
         "command": "lakebaseConnect.writePgpass",
@@ -125,16 +133,47 @@
       {
         "command": "lakebaseConnect.manageAiAccess",
         "title": "Manage AI Access to Connections",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(copilot)"
       },
       {
         "command": "lakebaseConnect.showMcpStatus",
         "title": "Show MCP Status",
-        "category": "Lakebase"
+        "category": "Lakebase",
+        "icon": "$(copilot)"
       },
       {
         "command": "lakebaseConnect.statusMenu",
         "title": "Status Menu",
+        "category": "Lakebase"
+      },
+      {
+        "command": "lakebaseConnect.refreshConnections",
+        "title": "Refresh",
+        "category": "Lakebase",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "lakebaseConnect.useDatabase",
+        "title": "Use This Database",
+        "category": "Lakebase",
+        "icon": "$(check)"
+      },
+      {
+        "command": "lakebaseConnect.previewTable",
+        "title": "Preview Rows",
+        "category": "Lakebase",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "lakebaseConnect.newQueryForTable",
+        "title": "New Query for This Table",
+        "category": "Lakebase",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "lakebaseConnect.copyName",
+        "title": "Copy Name",
         "category": "Lakebase"
       }
     ],
@@ -142,6 +181,22 @@
       "commandPalette": [
         {
           "command": "lakebaseConnect.statusMenu",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.useDatabase",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.previewTable",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.newQueryForTable",
+          "when": "false"
+        },
+        {
+          "command": "lakebaseConnect.copyName",
           "when": "false"
         }
       ],
@@ -155,6 +210,125 @@
           "command": "lakebaseConnect.cancelQuery",
           "when": "resourceLangId == sql && lakebaseConnect.queryRunning",
           "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "lakebaseConnect.addConnection",
+          "when": "view == lakebaseConnect.connections",
+          "group": "navigation@1"
+        },
+        {
+          "command": "lakebaseConnect.refreshConnections",
+          "when": "view == lakebaseConnect.connections",
+          "group": "navigation@2"
+        },
+        {
+          "command": "lakebaseConnect.newSqlFile",
+          "when": "view == lakebaseConnect.connections",
+          "group": "1_tools@1"
+        },
+        {
+          "command": "lakebaseConnect.setUpCertificate",
+          "when": "view == lakebaseConnect.connections",
+          "group": "1_tools@2"
+        },
+        {
+          "command": "lakebaseConnect.manageAiAccess",
+          "when": "view == lakebaseConnect.connections",
+          "group": "2_ai@1"
+        },
+        {
+          "command": "lakebaseConnect.showMcpStatus",
+          "when": "view == lakebaseConnect.connections",
+          "group": "2_ai@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "lakebaseConnect.connect",
+          "when": "view == lakebaseConnect.connections && viewItem == connection",
+          "group": "inline@1"
+        },
+        {
+          "command": "lakebaseConnect.newSqlFile",
+          "when": "view == lakebaseConnect.connections && viewItem == connection.active",
+          "group": "inline@1"
+        },
+        {
+          "command": "lakebaseConnect.disconnect",
+          "when": "view == lakebaseConnect.connections && viewItem == connection.active",
+          "group": "inline@2"
+        },
+        {
+          "command": "lakebaseConnect.useDatabase",
+          "when": "view == lakebaseConnect.connections && viewItem == database",
+          "group": "inline@1"
+        },
+        {
+          "command": "lakebaseConnect.previewTable",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^(table|view)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "lakebaseConnect.connect",
+          "when": "view == lakebaseConnect.connections && viewItem == connection",
+          "group": "1_session@1"
+        },
+        {
+          "command": "lakebaseConnect.newSqlFile",
+          "when": "view == lakebaseConnect.connections && viewItem == connection.active",
+          "group": "1_session@1"
+        },
+        {
+          "command": "lakebaseConnect.disconnect",
+          "when": "view == lakebaseConnect.connections && viewItem == connection.active",
+          "group": "1_session@2"
+        },
+        {
+          "command": "lakebaseConnect.editConnection",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^connection/",
+          "group": "2_manage@1"
+        },
+        {
+          "command": "lakebaseConnect.deleteConnection",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^connection/",
+          "group": "2_manage@2"
+        },
+        {
+          "command": "lakebaseConnect.showDiagnostics",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^connection/",
+          "group": "3_tools@1"
+        },
+        {
+          "command": "lakebaseConnect.copyFreshToken",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^connection/",
+          "group": "3_tools@2"
+        },
+        {
+          "command": "lakebaseConnect.writePgpass",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^connection/",
+          "group": "3_tools@3"
+        },
+        {
+          "command": "lakebaseConnect.useDatabase",
+          "when": "view == lakebaseConnect.connections && viewItem == database",
+          "group": "1_session@1"
+        },
+        {
+          "command": "lakebaseConnect.previewTable",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^(table|view)$/",
+          "group": "1_query@1"
+        },
+        {
+          "command": "lakebaseConnect.newQueryForTable",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^(table|view)$/",
+          "group": "1_query@2"
+        },
+        {
+          "command": "lakebaseConnect.copyName",
+          "when": "view == lakebaseConnect.connections && viewItem =~ /^(database|schema|table|view|column)/",
+          "group": "9_copy@1"
         }
       ]
     },
@@ -180,6 +354,19 @@
           "default": 300,
           "minimum": 0,
           "description": "Postgres statement_timeout for queries you run from the editor, in seconds. 0 means no limit."
+        },
+        "lakebaseConnect.resultsView": {
+          "type": "string",
+          "enum": [
+            "grid",
+            "outputChannel"
+          ],
+          "enumDescriptions": [
+            "Show results in the Lakebase Results grid in the bottom panel.",
+            "Print results as text tables in the Lakebase output channel only."
+          ],
+          "default": "grid",
+          "description": "Where query results are shown. The Lakebase output channel always keeps a text log."
         },
         "lakebaseConnect.databricksCliPath": {
           "type": "string",
@@ -436,6 +623,47 @@
             "sql"
           ]
         }
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lakebase",
+          "title": "Lakebase",
+          "icon": "media/sidebar.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "lakebaseResults",
+          "title": "Lakebase Results",
+          "icon": "media/sidebar.svg"
+        }
+      ]
+    },
+    "views": {
+      "lakebase": [
+        {
+          "id": "lakebaseConnect.connections",
+          "name": "Connections",
+          "icon": "media/sidebar.svg",
+          "contextualTitle": "Lakebase"
+        }
+      ],
+      "lakebaseResults": [
+        {
+          "type": "webview",
+          "id": "lakebaseConnect.results",
+          "name": "Results",
+          "icon": "media/sidebar.svg",
+          "contextualTitle": "Lakebase"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "lakebaseConnect.connections",
+        "contents": "No Lakebase connections yet.\n[Add Connection](command:lakebaseConnect.addConnection)\nOn a company network that inspects TLS, set up your corporate certificate first.\n[Set Up Corporate Certificate](command:lakebaseConnect.setUpCertificate)\n[Read the guide](https://github.com/NotSujanSharma/lakebase-connect#readme)"
       }
     ]
   },

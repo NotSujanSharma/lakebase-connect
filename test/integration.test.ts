@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 import type { Pool } from 'pg';
 import { AiContext, AiSettings, callTool } from '../src/ai/tools';
 import { AzureSpnAuth } from '../src/auth/azure';
+import { listColumns, listDatabases, listSchemas, listTables, qualifiedName } from '../src/catalog';
 import { TrustCache } from '../src/certs';
 import { ConnectionConfig, ConnectionStore } from '../src/connections';
 import { createPool, execute, openClient, PgTarget } from '../src/db';
@@ -125,6 +126,30 @@ describe('integration with a real Postgres over TLS', { skip: !enabled && 'set L
       assert.deepEqual(ts.rows[0], ['2026-01-02 03:04:05', '12345678901234567890']);
     } finally {
       await client.end();
+    }
+  });
+
+  test('catalog queries used by the sidebar', async () => {
+    const pool = createPool(target(), () => undefined);
+    try {
+      assert.ok((await listDatabases(pool)).includes('other_db'));
+      const schemas = await listSchemas(pool);
+      assert.ok(schemas.includes('public') && schemas.includes('sales'));
+      assert.ok(!schemas.some((s) => s.startsWith('pg_') || s === 'information_schema'));
+      const tables = await listTables(pool, 'sales');
+      assert.deepEqual(tables.map((t) => [t.name, t.type]), [['orders', 'table']]);
+      const columns = await listColumns(pool, 'public', 'items');
+      assert.deepEqual(columns.map((c) => [c.name, c.primary_key, c.nullable]), [['id', true, false], ['name', false, false], ['note', false, true], ['created', false, true]]);
+      assert.match(columns[0].default ?? '', /nextval/);
+      const client = await pool.connect();
+      try {
+        const [preview] = await execute(client, `SELECT * FROM ${qualifiedName('sales', 'orders')} LIMIT 5`, 5);
+        assert.deepEqual(preview.fields.map((f) => f.name), ['order_id', 'amount']);
+      } finally {
+        client.release();
+      }
+    } finally {
+      await pool.end();
     }
   });
 

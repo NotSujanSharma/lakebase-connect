@@ -66,3 +66,27 @@ test('has what the Marketplace needs', () => {
   assert.ok(readFileSync(path.join(root, pkg.icon)).length > 0);
   assert.ok(readFileSync(path.join(root, 'LICENSE'), 'utf8').startsWith('MIT License'));
 });
+
+test('every menu, view and welcome link points at a real command, and webview files exist', () => {
+  const contributed = new Set((pkg.contributes.commands as Array<{ command: string }>).map((c) => c.command));
+  for (const [menu, entries] of Object.entries(pkg.contributes.menus as Record<string, Array<{ command: string }>>)) {
+    for (const entry of entries) {
+      assert.ok(contributed.has(entry.command), `${menu} uses unknown command ${entry.command}`);
+    }
+  }
+  for (const welcome of pkg.contributes.viewsWelcome as Array<{ contents: string }>) {
+    for (const [, command] of welcome.contents.matchAll(/command:([\w.]+)/g)) {
+      assert.ok(contributed.has(command), `welcome view links to unknown command ${command}`);
+    }
+  }
+  const viewIds = Object.values(pkg.contributes.views as Record<string, Array<{ id: string }>>).flat().map((v) => v.id);
+  assert.deepEqual(viewIds.sort(), ['lakebaseConnect.connections', 'lakebaseConnect.results']);
+  for (const file of ['media/sidebar.svg', 'media/results.js', 'media/results.css', 'media/form.js', 'media/form.css']) {
+    assert.ok(readFileSync(path.join(root, file)).length > 0, file);
+  }
+  // Commands that need a sidebar item are hidden from the Command Palette.
+  const hidden = new Set((pkg.contributes.menus.commandPalette as Array<{ command: string; when: string }>).filter((m) => m.when === 'false').map((m) => m.command));
+  for (const id of ['useDatabase', 'previewTable', 'newQueryForTable', 'copyName']) {
+    assert.ok(hidden.has(`lakebaseConnect.${id}`), id);
+  }
+});
