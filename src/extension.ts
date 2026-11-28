@@ -12,7 +12,7 @@ import { LakebaseService } from './service';
 import { Sessions } from './sessions';
 import { readSettings } from './settings';
 import { StatusBar } from './statusBar';
-import { ConnectionsTree } from './views/connectionsTree';
+import { ConnectionsTree, TreeNode } from './views/connectionsTree';
 import { HistoryTree } from './views/historyTree';
 import { ResultsView } from './views/resultsView';
 import { SqlAssistProvider, SqlCodeLens } from './views/sqlEditor';
@@ -46,6 +46,8 @@ function runCli(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<C
 export interface TestApi {
   store: ConnectionStore;
   history: QueryHistory;
+  tree: ConnectionsTree;
+  connectionsView: vscode.TreeView<TreeNode>;
 }
 
 export function activate(context: vscode.ExtensionContext): TestApi | undefined {
@@ -85,6 +87,7 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
   // No Run links on SQL files until there is a Lakebase connection to run them on.
   const codeLens = new SqlCodeLens((document) => ctl.targetLabel(document), () => readSettings().codeLens && store.list().length > 0);
   const assist = new SqlAssistProvider((document) => ctl.catalogFor(document), () => readSettings().autocomplete);
+  const connectionsView = vscode.window.createTreeView('lakebaseConnect.connections', { treeDataProvider: tree, showCollapseAll: true });
   const historyTree = new HistoryTree(history);
   const diagnostics = vscode.languages.createDiagnosticCollection('lakebase');
   const sql: vscode.DocumentSelector = { language: 'sql' };
@@ -94,7 +97,8 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
     codeLens,
     historyTree,
     diagnostics,
-    vscode.window.createTreeView('lakebaseConnect.connections', { treeDataProvider: tree, showCollapseAll: true }),
+    connectionsView,
+    tree.attach(connectionsView),
     vscode.window.createTreeView('lakebaseConnect.history', { treeDataProvider: historyTree }),
     vscode.window.registerWebviewViewProvider(ResultsView.viewId, results, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.languages.registerCodeLensProvider(sql, codeLens),
@@ -105,7 +109,7 @@ export function activate(context: vscode.ExtensionContext): TestApi | undefined 
   ctl.register();
   ctl.setAiRegistration(registerAi(context, ctl.aiContext(), () => readSettings().mcpEnabled));
   context.subscriptions.push(log, statusBar);
-  return context.extensionMode === vscode.ExtensionMode.Test ? { store, history } : undefined;
+  return context.extensionMode === vscode.ExtensionMode.Test ? { store, history, tree, connectionsView } : undefined;
 }
 
 export async function deactivate(): Promise<void> {

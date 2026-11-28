@@ -41,6 +41,27 @@ function nodeId(node: TreeNode): string {
   }
 }
 
+function opensOnConnect(node: TreeNode): boolean {
+  return node.kind === 'connection' || node.kind === 'database';
+}
+
+/** The node a nodeId() was made from, as far as the id tells (enough to find it again). */
+function nodeFromId(id: string): TreeNode | undefined {
+  const [kind, connectionId, database, schema, table] = JSON.parse(id) as string[];
+  switch (kind) {
+    case 'connection':
+      return { kind, connectionId };
+    case 'database':
+      return { kind, connectionId, database };
+    case 'schema':
+      return { kind, connectionId, database, schema };
+    case 'table':
+      return { kind, connectionId, database, schema, table, tableType: '', estimatedRows: '' };
+    default:
+      return undefined;
+  }
+}
+
 const TABLE_ICONS: Record<string, string> = {
   table: 'table',
   'partitioned table': 'table',
@@ -53,11 +74,66 @@ const TABLE_ICONS: Record<string, string> = {
 export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
   private readonly changed = new vscode.EventEmitter<TreeNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+  private view?: vscode.TreeView<TreeNode>;
+  /** Connection and database ids the view has shown, and those of them that are expanded. */
+  private readonly known = new Set<string>();
+  private readonly expanded = new Set<string>();
+  /** Connections and databases with a session that have already been opened in the view. */
+  private readonly opened = new Set<string>();
 
   constructor(private readonly deps: TreeDeps) {}
 
+  /** Lets the tree open connections and databases in the view when they connect. */
+  attach(view: vscode.TreeView<TreeNode>): vscode.Disposable {
+    this.view = view;
+    return vscode.Disposable.from(
+      view.onDidExpandElement((e) => opensOnConnect(e.element) && this.expanded.add(nodeId(e.element))),
+      view.onDidCollapseElement((e) => this.expanded.delete(nodeId(e.element))),
+      view.onDidChangeVisibility((e) => {
+        if (e.visible) {
+          void this.openConnected();
+        }
+      }),
+    );
+  }
+
   refresh(): void {
     this.changed.fire(undefined);
+    void this.openConnected();
+  }
+
+  /**
+   * Expands each connection and database that got a session since the last call. Item ids never
+   * change (VS Code forgets what was expanded under an item whose id changes), so this uses reveal.
+   */
+  private async openConnected(): Promise<void> {
+    const nodes = new Map<string, TreeNode>();
+    for (const session of this.deps.sessions.all()) {
+      const connectionId = session.connection.id;
+      for (const node of [{ kind: 'connection', connectionId }, { kind: 'database', connectionId, database: session.database }] as TreeNode[]) {
+        nodes.set(nodeId(node), node);
+      }
+    }
+    for (const id of this.opened) {
+      if (!nodes.has(id)) {
+        // Disconnected: open it again the next time it connects.
+        this.opened.delete(id);
+      }
+    }
+    const view = this.view;
+    if (!view?.visible) {
+      // reveal would show the view; this runs again when the user opens it.
+      return;
+    }
+    for (const [id, node] of nodes) {
+      if (this.opened.has(id)) {
+        continue;
+      }
+      this.opened.add(id);
+      if (!this.expanded.has(id)) {
+        await view.reveal(node, { expand: true, select: false, focus: false }).then(undefined, () => undefined);
+      }
+    }
   }
 
   dispose(): void {
@@ -70,13 +146,15 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
 
   getTreeItem(node: TreeNode): vscode.TreeItem {
     const item = this.buildItem(node);
-    // VS Code remembers expansion per id. A new id when a connection connects (or a database
-    // gets an open session) lets it open automatically, whatever the user did with it before.
-    const sessions = this.deps.sessions;
-    const fresh =
-      (node.kind === 'connection' && sessions.isConnected(node.connectionId)) ||
-      (node.kind === 'database' && !!sessions.get(node.connectionId, node.database));
-    item.id = nodeId(node) + (fresh ? '#open' : '');
+    // A stable id, so VS Code keeps what is expanded under this item when the tree refreshes.
+    item.id = nodeId(node);
+    if (opensOnConnect(node) && !this.known.has(item.id)) {
+      // The first time VS Code sees an id it uses the item's own state; after that, its own.
+      this.known.add(item.id);
+      if (item.collapsibleState === vscode.TreeItemCollapsibleState.Expanded) {
+        this.expanded.add(item.id);
+      }
+    }
     return item;
   }
 
@@ -171,6 +249,25 @@ export class ConnectionsTree implements vscode.TreeDataProvider<TreeNode> {
     }
     md.appendMarkdown(`AI access: ${isConnectionAllowed(connection.name, this.deps.allowedConnections()) ? 'allowed' : 'not allowed'}`);
     return md;
+  }
+
+  /** Needed by TreeView.reveal. */
+  getParent(node: TreeNode): TreeNode | undefined {
+    switch (node.kind) {
+      case 'connection':
+        return undefined;
+      case 'connect':
+      case 'database':
+        return { kind: 'connection', connectionId: node.connectionId };
+      case 'schema':
+        return { kind: 'database', connectionId: node.connectionId, database: node.database };
+      case 'table':
+        return { kind: 'schema', connectionId: node.connectionId, database: node.database, schema: node.schema };
+      case 'column':
+        return { kind: 'table', connectionId: node.connectionId, database: node.database, schema: node.schema, table: node.table, tableType: '', estimatedRows: '' };
+      case 'message':
+        return nodeFromId(node.parentId);
+    }
   }
 
   async getChildren(node?: TreeNode): Promise<TreeNode[]> {

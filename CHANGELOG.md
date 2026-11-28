@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- The sidebar no longer collapses a database's schemas and tables the first time you run a query on
+  that database. Connections and databases still open by themselves when they connect.
+
 ## 0.6.0
 
 - **Host IP address (hostaddr)** for private link: set it under More options in the connection form and
