@@ -77,11 +77,8 @@
       return;
     }
     if (state.status === 'error') {
-      app.append(
-        header(el('span', { class: 'status failed' }, `Failed after ${state.elapsedMs} ms`)),
-        el('pre', { class: 'error' }, state.error),
-        state.hint ? el('div', { class: 'hint' }, state.hint) : null,
-      );
+      app.append(header(el('span', { class: 'status failed' }, `Failed after ${state.elapsedMs} ms`)), el('pre', { class: 'error' }, state.error));
+      if (state.hint) app.append(el('div', { class: 'hint' }, state.hint));
       return;
     }
     const statements = state.statements || [];

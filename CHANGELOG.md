@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- The results panel no longer shows the word "null" under an error message that has no hint, such as
+  most Postgres errors.
+
 ## 0.6.1
 
 - The sidebar no longer collapses a database's schemas and tables the first time you run a query on
